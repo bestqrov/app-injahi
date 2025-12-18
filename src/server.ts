@@ -24,9 +24,12 @@ const startServer = async () => {
         app.use('/students', studentsRouter);
         app.use('/inscriptions', inscriptionsRouter);
         app.use('/payments', paymentsRouter);
+        app.use('/teachers', require('./modules/teachers/teachers.routes').default);
         app.use('/attendance', attendanceRouter);
         app.use('/settings', settingsRouter);
+        app.use('/settings', settingsRouter);
         app.use('/formations', formationsRouter);
+        app.use('/groups', require('./modules/groups/groups.routes').default);
         app.use('/transactions', transactionsRouter);
         app.use('/documents', documentsRouter);
 

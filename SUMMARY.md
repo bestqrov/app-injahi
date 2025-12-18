@@ -1,4 +1,4 @@
-# 🎉 School Management System Backend - Complete!
+# 🎉 ArwaEduc School Management System - Complete!
 
 ## ✅ What Has Been Built
 

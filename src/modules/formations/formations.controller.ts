@@ -73,6 +73,23 @@ export const getAnalytics = async (req: Request, res: Response) => {
             _sum: { amount: true }
         });
 
+        // Calculate Monthly Revenue
+        const now = new Date();
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        endOfMonth.setHours(23, 59, 59, 999);
+
+        const monthlyRevenue = await prisma.inscription.aggregate({
+            where: {
+                type: 'FORMATION',
+                createdAt: {
+                    gte: startOfMonth,
+                    lte: endOfMonth
+                }
+            },
+            _sum: { amount: true }
+        });
+
         // Get recent inscriptions
         const recentInscriptions = await prisma.inscription.findMany({
             where: { type: 'FORMATION' },
@@ -87,6 +104,7 @@ export const getAnalytics = async (req: Request, res: Response) => {
             totalFormations,
             totalInscriptions,
             totalRevenue: revenue._sum.amount || 0,
+            monthlyRevenue: monthlyRevenue._sum.amount || 0,
             recentInscriptions
         });
     } catch (error) {

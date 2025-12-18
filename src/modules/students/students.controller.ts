@@ -13,7 +13,8 @@ export const create = async (req: Request, res: Response): Promise<void> => {
     try {
         const {
             name, surname, phone, email, cin, address, birthDate,
-            birthPlace, fatherName, motherName, schoolLevel, currentSchool, subjects, photo
+            birthPlace, fatherName, motherName, schoolLevel, currentSchool, subjects, photo,
+            parentName, parentPhone, parentRelation
         } = req.body;
 
         // Validate required fields
@@ -37,6 +38,9 @@ export const create = async (req: Request, res: Response): Promise<void> => {
         if (photo) studentData.photo = photo;
         if (req.body.inscriptionFee) studentData.inscriptionFee = req.body.inscriptionFee;
         if (req.body.amountPaid) studentData.amountPaid = req.body.amountPaid;
+        if (parentName) studentData.parentName = parentName;
+        if (parentPhone) studentData.parentPhone = parentPhone;
+        if (parentRelation) studentData.parentRelation = parentRelation;
 
         const student = await createStudent(studentData);
 
@@ -70,7 +74,8 @@ export const update = async (req: Request, res: Response): Promise<void> => {
         const { id } = req.params;
         const {
             name, surname, phone, email, cin, address, birthDate,
-            birthPlace, fatherName, motherName, schoolLevel, currentSchool, subjects, photo
+            birthPlace, fatherName, motherName, schoolLevel, currentSchool, subjects, photo,
+            parentName, parentPhone, parentRelation
         } = req.body;
 
         const updateData: any = {};
@@ -88,6 +93,9 @@ export const update = async (req: Request, res: Response): Promise<void> => {
         if (currentSchool !== undefined) updateData.currentSchool = currentSchool;
         if (subjects !== undefined) updateData.subjects = subjects;
         if (photo !== undefined) updateData.photo = photo;
+        if (parentName !== undefined) updateData.parentName = parentName;
+        if (parentPhone !== undefined) updateData.parentPhone = parentPhone;
+        if (parentRelation !== undefined) updateData.parentRelation = parentRelation;
 
         const student = await updateStudent(id, updateData);
 

@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 
 async function main() {
     const users = await prisma.user.findMany();
-    console.log('Existing Users:', users);
+    console.log('Existing Users:', JSON.stringify(users, null, 2));
 }
 
 main()

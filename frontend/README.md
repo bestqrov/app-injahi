@@ -1,6 +1,6 @@
-# School Management System - Frontend
+# ArwaEduc - Frontend
 
-Next.js 14 frontend application for the School Management System with role-based access control.
+Next.js 14 frontend application for the ArwaEduc School Management System with role-based access control.
 
 ## Features
 

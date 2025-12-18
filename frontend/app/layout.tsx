@@ -5,8 +5,8 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-    title: 'School Management System',
-    description: 'Manage students, inscriptions, payments, and attendance',
+    title: 'ArwaEduc',
+    description: 'Système de gestion scolaire',
 };
 
 export default function RootLayout({

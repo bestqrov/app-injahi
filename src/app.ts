@@ -12,6 +12,10 @@ import attendanceRoutes from './modules/attendance/attendance.routes';
 import settingsRoutes from './modules/settings/settings.routes';
 import formationsRoutes from './modules/formations/formations.routes';
 import documentsRoutes from './modules/documents/documents.routes';
+import pricingRoutes from './modules/pricing/pricing.routes';
+import groupsRoutes from './modules/groups/groups.routes';
+import teachersRoutes from './modules/teachers/teachers.routes';
+import transactionsRoutes from './modules/transactions/transactions.routes';
 
 const app: Application = express();
 
@@ -22,7 +26,7 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Health check route
-app.get('/health', (req, res) => {
+app.get('/health', (_req, res) => {
     res.json({ success: true, message: 'Server is running' });
 });
 
@@ -36,6 +40,10 @@ app.use('/attendance', attendanceRoutes);
 app.use('/settings', settingsRoutes);
 app.use('/formations', formationsRoutes);
 app.use('/documents', documentsRoutes);
+app.use('/pricing', pricingRoutes);
+app.use('/groups', groupsRoutes);
+app.use('/teachers', teachersRoutes);
+app.use('/transactions', transactionsRoutes);
 
 // 404 handler
 app.use((req, res) => {

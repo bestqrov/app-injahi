@@ -99,6 +99,54 @@ async function main() {
         }
     }
 
+    // Create default pricing
+    const pricingItems = [
+        // LYCEE
+        { category: 'SOUTIEN', level: 'Lycée', subject: 'Maths', price: 200 },
+        { category: 'SOUTIEN', level: 'Lycée', subject: 'Physique et Chimique', price: 200 },
+        { category: 'SOUTIEN', level: 'Lycée', subject: 'S.V.T', price: 200 },
+        { category: 'SOUTIEN', level: 'Lycée', subject: 'Anglais', price: 150 },
+        { category: 'SOUTIEN', level: 'Lycée', subject: 'Français', price: 150 },
+
+        // COLLEGE
+        { category: 'SOUTIEN', level: 'Collège', subject: 'Maths', price: 150 },
+        { category: 'SOUTIEN', level: 'Collège', subject: 'Physique et Chimique', price: 150 },
+        { category: 'SOUTIEN', level: 'Collège', subject: 'S.V.T', price: 150 },
+        { category: 'SOUTIEN', level: 'Collège', subject: 'Anglais', price: 100 },
+
+        // PRIMAIRE
+        { category: 'SOUTIEN', level: 'Primaire', subject: 'Maths', price: 100 },
+        { category: 'SOUTIEN', level: 'Primaire', subject: 'Français', price: 100 },
+        { category: 'SOUTIEN', level: 'Primaire', subject: 'Français Communication', price: 100 },
+        { category: 'SOUTIEN', level: 'Primaire', subject: 'Calcul Mental', price: 100 },
+    ];
+
+    console.log('\nCreating default pricing...');
+    for (const item of pricingItems) {
+        // Upsert based on composite key logic if possible, or just create if not exists
+        // Since we don't have a unique constraint on (category, level, subject) easy to use here without ID,
+        // we'll check first.
+        const existing = await prisma.pricing.findFirst({
+            where: {
+                level: item.level,
+                subject: item.subject,
+                category: item.category
+            }
+        });
+
+        if (!existing) {
+            await prisma.pricing.create({
+                data: {
+                    ...item,
+                    active: true
+                }
+            });
+            console.log(`Created pricing: ${item.level} - ${item.subject}`);
+        } else {
+            console.log(`Pricing already exists: ${item.level} - ${item.subject}`);
+        }
+    }
+
     console.log('\n✅ Database seed completed!');
 }
 

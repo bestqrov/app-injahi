@@ -3,7 +3,9 @@
 import { useState, useEffect } from 'react';
 import { Calendar, Printer, Save, Download } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+
 import { getStudents } from '@/lib/services/students';
+import { groupsService } from '@/lib/services/groups';
 
 interface Student {
     id: string;
@@ -59,11 +61,21 @@ export default function PresencePage() {
         try {
             setLoading(true);
 
-            // Load groups from localStorage
-            const storedGroups = localStorage.getItem('groups');
-            if (storedGroups) {
-                setGroups(JSON.parse(storedGroups));
-            }
+            // Load groups from API
+            const groupsData = await groupsService.getAll('SOUTIEN'); // Default to SOUTIEN for now or fetch all
+
+            // Map backend data to frontend interface
+            const mappedGroups: Group[] = groupsData.map((g: any) => ({
+                id: g.id,
+                name: g.name,
+                subject: g.subject,
+                niveau: g.level, // Map level to niveau
+                teacherName: g.teacher ? `${g.teacher.name} ${g.teacher.surname || ''}`.trim() : undefined,
+                room: g.room,
+                studentIds: g.students ? g.students.map((s: any) => s.id) : []
+            }));
+
+            setGroups(mappedGroups);
 
             // Load students from API
             const studentsData = await getStudents();

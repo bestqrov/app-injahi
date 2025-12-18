@@ -60,7 +60,19 @@ export function isValidEmail(email: string): boolean {
     return emailRegex.test(email);
 }
 
+
 // Generate random ID (for client-side temporary IDs)
 export function generateId(): string {
     return Math.random().toString(36).substring(2, 15);
+}
+
+// Update localStorage and trigger custom event for real-time updates
+export function updateLocalStorage(key: string, value: any): void {
+    try {
+        localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+        // Dispatch custom event to notify components in the same tab
+        window.dispatchEvent(new CustomEvent('localStorageUpdated', { detail: { key, value } }));
+    } catch (error) {
+        console.error('Error updating localStorage:', error);
+    }
 }

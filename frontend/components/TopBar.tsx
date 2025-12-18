@@ -1,14 +1,15 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Sun, Moon, Cloud, Bell, Search, Menu } from 'lucide-react';
+import { Sun, Moon, Cloud, Bell, Search, Menu, Timer, Sparkles } from 'lucide-react';
 import axios from 'axios';
 
 export default function TopBar() {
     const [theme, setTheme] = useState<'light' | 'dark'>('light');
-    const [weather, setWeather] = useState({ temp: 24, condition: 'Ensoleillé', location: 'Ouarzazate' });
-    const [adminName, setAdminName] = useState('Secrétaire');
-    const [adminRole, setAdminRole] = useState('Secrétaire');
+    const [prayerTimes, setPrayerTimes] = useState<any>(null);
+    const [nextPrayer, setNextPrayer] = useState<any>(null);
+    const [adminName, setAdminName] = useState('Abdelhadi');
+    const [adminRole, setAdminRole] = useState('Administrateur');
 
     // Load theme and user info from localStorage
     useEffect(() => {
@@ -32,6 +33,56 @@ export default function TopBar() {
             } catch (error) {
                 console.error('Failed to parse token:', error);
             }
+        }
+
+        // Fetch Athan Times
+        const fetchAthan = async (lat: number, lon: number) => {
+            try {
+                const date = new Date();
+                const res = await axios.get(`https://api.aladhan.com/v1/timings/${Math.floor(date.getTime() / 1000)}?latitude=${lat}&longitude=${lon}&method=3`);
+                const timings = res.data.data.timings;
+                setPrayerTimes(timings);
+
+                // Identify next prayer
+                const now = date.getHours() * 60 + date.getMinutes();
+                const prayers = [
+                    { name: 'Fajr', time: timings.Fajr },
+                    { name: 'Dhuhr', time: timings.Dhuhr },
+                    { name: 'Asr', time: timings.Asr },
+                    { name: 'Maghrib', time: timings.Maghrib },
+                    { name: 'Isha', time: timings.Isha }
+                ];
+
+                const upcoming = prayers.find(p => {
+                    const [h, m] = p.time.split(':').map(Number);
+                    return (h * 60 + m) > now;
+                }) || prayers[0]; // Default to Fajr (next day) if all passed
+
+                setNextPrayer(upcoming);
+            } catch (error) {
+                console.error('Failed to fetch Athan times:', error);
+            }
+        };
+
+        const getFallbackLocation = async () => {
+            try {
+                const res = await axios.get('https://ipapi.co/json/');
+                if (res.data.latitude && res.data.longitude) {
+                    fetchAthan(res.data.latitude, res.data.longitude);
+                }
+            } catch (e) {
+                fetchAthan(33.5731, -7.5898); // Casablanca
+            }
+        };
+
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (position) => fetchAthan(position.coords.latitude, position.coords.longitude),
+                () => getFallbackLocation(),
+                { timeout: 5000 }
+            );
+        } else {
+            getFallbackLocation();
         }
     }, []);
 
@@ -58,13 +109,23 @@ export default function TopBar() {
 
             {/* Right: Actions & Profile */}
             <div className="flex items-center gap-6">
-                {/* Weather Widget */}
-                <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full text-sm font-medium">
-                    <Cloud size={16} />
-                    <span>{weather.location}</span>
-                    <span className="w-1 h-1 bg-blue-400 rounded-full"></span>
-                    <span>{weather.temp}°C</span>
-                </div>
+                {/* Athan Widget */}
+                {nextPrayer && (
+                    <div className="hidden md:flex items-center gap-3 px-4 py-2 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 text-emerald-700 dark:text-emerald-300 rounded-2xl text-sm font-bold shadow-sm border border-emerald-100/50 dark:border-emerald-800/50 group hover:scale-105 transition-all cursor-pointer">
+                        <div className="p-1.5 bg-white/80 dark:bg-white/10 rounded-xl shadow-sm text-emerald-600">
+                            <Timer size={18} className="group-hover:rotate-12 transition-transform" />
+                        </div>
+                        <div className="flex flex-col">
+                            <span className="text-[10px] uppercase tracking-widest text-emerald-500/80 leading-none mb-1">Prochain Athan</span>
+                            <div className="flex items-center gap-2">
+                                <span className="font-extrabold text-emerald-900 dark:text-emerald-100">{nextPrayer.name}</span>
+                                <span className="w-1 h-1 bg-emerald-300 rounded-full"></span>
+                                <span className="text-emerald-600 dark:text-emerald-400 font-black">{nextPrayer.time}</span>
+                            </div>
+                        </div>
+                        <Sparkles size={14} className="text-amber-400 animate-pulse ml-1" />
+                    </div>
+                )}
 
                 {/* Theme Toggle */}
                 <button

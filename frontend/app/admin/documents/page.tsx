@@ -475,7 +475,10 @@ export default function DocumentsPage() {
                                             })}
                                         </tbody>
                                     </table>
-                                </div>                            );
+                                </div>
+                                <div className="mt-8 text-center text-green-600 font-bold text-lg font-serif">
+                                    Signed by Institut Injahi Hay Elmoukawama Ouarzazate
+                                </div>
                             </div>
                         </div>
                     </div>

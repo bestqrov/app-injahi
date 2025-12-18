@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import Button from '@/components/Button';
 import { formationsService, Formation } from '@/lib/services/formations';
+import { createStudent } from '@/lib/services/students';
+import { createInscription } from '@/lib/services/inscriptions';
 
 // Helper component for modern inputs with icons
 const ModernInput = ({ icon: Icon, label, required, ...props }: any) => (
@@ -38,10 +40,12 @@ const ModernInput = ({ icon: Icon, label, required, ...props }: any) => (
 );
 
 interface FormationInscriptionFormProps {
-    onSuccessRedirect: string;
+    onSuccessRedirect?: string;
+    onSuccess?: () => void;
+    onCancel?: () => void;
 }
 
-export default function FormationInscriptionForm({ onSuccessRedirect }: FormationInscriptionFormProps) {
+export default function FormationInscriptionForm({ onSuccessRedirect, onSuccess, onCancel }: FormationInscriptionFormProps) {
     const router = useRouter();
     const [formations, setFormations] = useState<Formation[]>([]);
     const [loading, setLoading] = useState(true);
@@ -96,12 +100,50 @@ export default function FormationInscriptionForm({ onSuccessRedirect }: Formatio
         }
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        console.log('Inscription submitted', formData);
-        // Here you would typically send the data to the backend
-        // For now, we'll simulate success and redirect
-        router.push(onSuccessRedirect);
+        try {
+            setLoading(true);
+
+            // Create an inscription for each selected formation
+            await Promise.all(formData.formation.map(async (formationId) => {
+                const formation = formations.find(f => f.id === formationId);
+                if (!formation) return;
+
+                // 1. Create Student
+                const studentData = await createStudent({
+                    name: formData.name.split(' ')[0],
+                    surname: formData.name.split(' ').slice(1).join(' ') || '.',
+                    email: formData.email,
+                    phone: formData.gsm,
+                    cin: formData.cin,
+                    address: formData.address,
+                } as any);
+
+                // 2. Create Inscription
+                await createInscription({
+                    studentId: studentData.id,
+                    type: 'FORMATION',
+                    formationId: formation.id,
+                    category: formation.name,
+                    amount: formation.price,
+                    note: `Inscription Formation: ${formation.name}`,
+                    status: 'ACTIVE'
+                } as any);
+            }));
+
+            if (onSuccess) {
+                onSuccess();
+            } else if (onSuccessRedirect) {
+                router.push(onSuccessRedirect as string);
+            }
+        } catch (error: any) {
+            console.error('Submission failed:', error);
+            const errorMessage = error.response?.data?.error || error.response?.data?.message || error.message || 'Une erreur est survenue';
+            alert(`Erreur: ${errorMessage}`);
+        } finally {
+            setLoading(false);
+        }
     };
 
     const total = formData.formation.reduce((sum, id) => {
@@ -254,8 +296,21 @@ export default function FormationInscriptionForm({ onSuccessRedirect }: Formatio
                                 )}
                             </div>
 
-                            <div className="pt-4">
-                                <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white py-4 rounded-xl text-lg font-bold shadow-lg shadow-blue-500/30 transition-all transform hover:scale-[1.02] active:scale-[0.98]">
+                            {/* Actions with Cancel Button */}
+                            <div className="pt-4 flex gap-4">
+                                {onCancel && (
+                                    <Button
+                                        type="button"
+                                        onClick={onCancel}
+                                        className="flex-1 bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 py-4 rounded-xl text-lg font-bold transition-all"
+                                    >
+                                        Annuler
+                                    </Button>
+                                )}
+                                <Button
+                                    type="submit"
+                                    className={`bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white py-4 rounded-xl text-lg font-bold shadow-lg shadow-blue-500/30 transition-all transform hover:scale-[1.02] active:scale-[0.98] ${onCancel ? 'flex-[2]' : 'w-full'}`}
+                                >
                                     <Save className="mr-2" size={20} />
                                     Confirmer l'Inscription
                                 </Button>

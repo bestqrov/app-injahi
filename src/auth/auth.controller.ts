@@ -6,17 +6,22 @@ import { createUser } from '../modules/users/users.service';
 export const login = async (req: Request, res: Response): Promise<void> => {
     try {
         const { email, password } = req.body;
+        console.log('Login Body:', JSON.stringify(req.body));
+        console.log('Login attempt for:', email);
 
         // Validate input
         if (!email || !password) {
+            console.log('Missing credentials');
             sendError(res, 'Email and password are required', 'Validation error', 400);
             return;
         }
 
         const result = await loginUser({ email, password });
+        console.log('Login successful for:', email);
 
         sendSuccess(res, result, 'Login successful', 200);
     } catch (error: any) {
+        console.error('Login error:', error.message);
         sendError(res, error.message, 'Login failed', 401);
     }
 };

@@ -22,9 +22,13 @@ export interface Student {
     birthPlace?: string;
     fatherName?: string;
     motherName?: string;
+    parentName?: string;
+    parentPhone?: string;
+    parentRelation?: string;
     schoolLevel?: string;
     currentSchool?: string;
     subjects?: any; // JSON
+    active: boolean;
     createdAt: string;
     updatedAt: string;
 }
@@ -122,6 +126,9 @@ export interface StudentFormData {
     birthPlace?: string;
     fatherName?: string;
     motherName?: string;
+    parentName?: string;
+    parentPhone?: string;
+    parentRelation?: string;
     schoolLevel?: string;
     currentSchool?: string;
     subjects?: any;
@@ -194,4 +201,32 @@ export interface Group {
     teacherName?: string;
     whatsappGroup?: string;
     studentIds: string[];
+}
+
+export interface Teacher {
+    id: string;
+    name: string;
+    email?: string;
+    phone?: string;
+    cin?: string;
+    dob?: string;
+    gender?: string;
+    picture?: string;
+    status: 'Active' | 'Inactive';
+    socialMedia?: {
+        linkedin?: string;
+        twitter?: string;
+        facebook?: string;
+        whatsapp?: string;
+    };
+    hourlyRate: number;
+    paymentType: 'HOURLY' | 'FIXED' | 'PERCENTAGE';
+    commission?: number;
+    specialties: string[];
+    levels: string[];
+    createdAt: string;
+    updatedAt: string;
+    _count?: {
+        groups: number;
+    };
 }

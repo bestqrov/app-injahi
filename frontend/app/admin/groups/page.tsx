@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Button from '@/components/Button';
 import {
     PlusCircle,
@@ -13,32 +14,36 @@ import {
     User as UserIcon,
     Link as LinkIcon,
     GraduationCap,
+    Briefcase,
+    Building,
+    TrendingUp
 } from 'lucide-react';
+import { groupsService } from '@/lib/services/groups';
+import { teachersService } from '@/lib/services/teachers';
+import { formationsService } from '@/lib/services/formations';
 
 // Types
 interface Group {
     id: string;
     name: string;
-    subject: string;
-    niveau: string;
-    teacherName?: string;
-    whatsappGroup?: string;
+    type: 'SOUTIEN' | 'FORMATION';
+    subject?: string;
+    level?: string; // used for SOUTIEN
+    formation?: { id: string; name: string };
+    teacher?: { id: string; name: string };
+    whatsappUrl?: string;
     room?: string;
-    studentIds: string[];
+    students: any[];
 }
 
-interface Student {
+interface Teacher {
     id: string;
     name: string;
-    surname: string;
-    schoolLevel?: string;
 }
 
-interface Professor {
+interface Formation {
     id: string;
     name: string;
-    niveauxScolaires: string[];
-    subjects: string[];
 }
 
 const NIVEAUX_SCOLAIRE = [
@@ -48,516 +53,443 @@ const NIVEAUX_SCOLAIRE = [
 ];
 
 const SUBJECTS = [
-    'Mathématiques',
-    'Physique',
-    'Chimie',
-    'SVT',
-    'Français',
-    'Anglais',
-    'Arabe',
-    'Histoire-Géo',
-    'Philosophie',
-    'Informatique'
+    'Mathématiques', 'Physique', 'Chimie', 'SVT',
+    'Français', 'Anglais', 'Arabe', 'Histoire-Géo',
+    'Philosophie', 'Informatique'
 ];
 
-const StatCard: React.FC<{ title: string; value: string | number; icon: React.ReactNode; color: string; }> = ({ title, value, icon, color }) => (
-    <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
-        <div className="flex items-start justify-between">
-            <div>
-                <p className="text-sm text-gray-500 font-medium mb-1">{title}</p>
-                <h3 className="text-3xl font-bold text-gray-800">{value}</h3>
-            </div>
-            <div className={`p-3 rounded-xl ${color} text-white shadow-lg`}>
-                {icon}
-            </div>
-        </div>
-    </div>
-);
+const GroupsContent = () => {
+    const searchParams = useSearchParams();
+    // Deterministic type from URL or null (view all/soutien default?)
+    // If type=FORMATION, we lock the UI to Formation mode
+    const contextType = searchParams.get('type') as 'FORMATION' | 'SOUTIEN' | null;
 
-export default function GroupsPage() {
     const [groups, setGroups] = useState<Group[]>([]);
-    const [students, setStudents] = useState<Student[]>([]);
-    const [professors, setProfessors] = useState<Professor[]>([]);
-    const [salles, setSalles] = useState<any[]>([]);
+    const [teachers, setTeachers] = useState<Teacher[]>([]);
+    const [formations, setFormations] = useState<Formation[]>([]);
+    const [rooms, setRooms] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const storedRooms = localStorage.getItem('rooms');
+        if (storedRooms) {
+            try {
+                setRooms(JSON.parse(storedRooms));
+            } catch (e) {
+                console.error("Failed to parse rooms", e);
+            }
+        }
+    }, []);
+
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingGroup, setEditingGroup] = useState<Group | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
-    const [niveauFilter, setNiveauFilter] = useState('all');
-    const [subjectFilter, setSubjectFilter] = useState('all');
 
     const initialFormData = {
         name: '',
+        type: contextType || 'SOUTIEN',
         subject: '',
-        niveau: '',
-        teacherName: '',
-        whatsappGroup: '',
+        level: '',
+        formationId: '',
+        teacherId: '',
+        whatsappUrl: '',
         room: '',
-        studentIds: [] as string[],
     };
-    const [formData, setFormData] = useState<Partial<Group>>(initialFormData);
+    const [formData, setFormData] = useState(initialFormData);
 
-    // Load data
-    // Load data
+    // Initial Load
     useEffect(() => {
-        const storedGroups = localStorage.getItem('groups');
-        if (storedGroups) {
-            setGroups(JSON.parse(storedGroups));
-        }
+        fetchData();
+    }, [contextType]);
 
-        const storedProfessors = localStorage.getItem('professors');
-        if (storedProfessors) {
-            setProfessors(JSON.parse(storedProfessors));
-        }
-
-        const storedSalles = localStorage.getItem('rooms');
-        if (storedSalles) {
-            setSalles(JSON.parse(storedSalles));
-        }
-
-        // Load students from API
-        loadStudents();
-    }, []);
-
-    const loadStudents = async () => {
+    const fetchData = async () => {
         try {
-            const response = await fetch('/api/students');
-            if (response.ok) {
-                const data = await response.json();
-                setStudents(data.data || []);
-            }
+            setLoading(true);
+            const [groupsData, teachersData, formationsData] = await Promise.all([
+                groupsService.getAll(contextType || undefined), // If contextType is null, maybe fetch all or default? 
+                teachersService.getAll(),
+                formationsService.getAll(),
+            ]);
+            setGroups(groupsData || []);
+            setTeachers(teachersData || []);
+
+            // Handle both array and wrapped response formats
+            const formationsList = Array.isArray(formationsData)
+                ? formationsData
+                : (formationsData as any)?.data || [];
+
+            setFormations(formationsList);
         } catch (error) {
-            console.error('Failed to load students:', error);
+            console.error('Error fetching data', error);
+        } finally {
+            setLoading(false);
         }
     };
-
-    const saveGroups = (newGroups: Group[]) => {
-        setGroups(newGroups);
-        localStorage.setItem('groups', JSON.stringify(newGroups));
-    };
-
-    const filteredGroups = useMemo(() => {
-        return groups.filter(group => {
-            const niveauMatch = niveauFilter === 'all' || group.niveau === niveauFilter;
-            const subjectMatch = subjectFilter === 'all' || group.subject === subjectFilter;
-            const searchMatch = group.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                group.subject.toLowerCase().includes(searchTerm.toLowerCase());
-            return niveauMatch && subjectMatch && searchMatch;
-        });
-    }, [groups, niveauFilter, subjectFilter, searchTerm]);
 
     const handleOpenModal = (group: Group | null) => {
         setEditingGroup(group);
         if (group) {
-            setFormData({ ...group });
+            setFormData({
+                name: group.name,
+                type: group.type,
+                subject: group.subject || '',
+                level: group.level || '',
+                formationId: group.formation?.id || '',
+                teacherId: group.teacher?.id || '',
+                whatsappUrl: group.whatsappUrl || '',
+                room: group.room || '',
+            });
         } else {
-            setFormData(initialFormData);
+            setFormData({ ...initialFormData, type: contextType || 'SOUTIEN' });
         }
         setIsModalOpen(true);
     };
 
-    const handleCloseModal = () => {
-        setIsModalOpen(false);
-        setEditingGroup(null);
-        setFormData(initialFormData);
-    };
-
-    const handleFormSubmit = (e: React.FormEvent) => {
+    const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        const groupData: Group = {
-            id: editingGroup ? editingGroup.id : Date.now().toString(),
-            name: formData.name || '',
-            subject: formData.subject || '',
-            niveau: formData.niveau || '',
-            teacherName: formData.teacherName || '',
-            whatsappGroup: formData.whatsappGroup || '',
-            room: formData.room || '',
-            studentIds: formData.studentIds || [],
-        };
-
-        if (editingGroup) {
-            saveGroups(groups.map(g => g.id === editingGroup.id ? groupData : g));
-        } else {
-            saveGroups([...groups, groupData]);
-        }
-        handleCloseModal();
-    };
-
-    const handleDelete = (group: Group) => {
-        if (window.confirm(`Êtes-vous sûr de vouloir supprimer le groupe "${group.name}"?`)) {
-            saveGroups(groups.filter(g => g.id !== group.id));
+        try {
+            if (editingGroup) {
+                await groupsService.update(editingGroup.id, formData);
+            } else {
+                await groupsService.create(formData);
+            }
+            fetchData();
+            setIsModalOpen(false);
+            setEditingGroup(null);
+        } catch (error) {
+            alert('Erreur lors de l\'enregistrement');
+            console.error(error);
         }
     };
 
-    const handleFormChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        const { name, value } = e.target;
-        setFormData(prev => ({ ...prev, [name]: value }));
+    const handleDelete = async (id: string) => {
+        if (confirm('Supprimer ce groupe ?')) {
+            try {
+                await groupsService.delete(id);
+                fetchData();
+            } catch (error) {
+                console.error(error);
+            }
+        }
     };
 
-    // Filter professors by selected niveau
-    const filteredProfessors = useMemo(() => {
-        if (!formData.niveau) return [];
-        return professors.filter(prof =>
-            prof.niveauxScolaires.includes(formData.niveau || '')
+    const filteredGroups = useMemo(() => {
+        return groups.filter(g =>
+            g.name.toLowerCase().includes(searchTerm.toLowerCase())
         );
-    }, [professors, formData.niveau]);
+    }, [groups, searchTerm]);
 
-    const totalStudents = useMemo(() => {
-        return groups.reduce((acc, group) => acc + group.studentIds.length, 0);
-    }, [groups]);
+    // Theme Config based on Context
+    const isFormationMode = contextType === 'FORMATION';
+    const themeColor = isFormationMode ? 'purple' : 'blue';
+    const ThemeIcon = isFormationMode ? Briefcase : GraduationCap;
+
+    // Gradient definitions
+    const headerGradient = isFormationMode
+        ? 'from-purple-600 to-pink-600'
+        : 'from-blue-600 to-indigo-600';
 
     return (
         <div className="min-h-screen bg-gray-50/50 p-6 space-y-8">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Gestion des Groupes</h1>
-                    <p className="text-gray-500 mt-1">Organisez vos étudiants en groupes par matière et niveau</p>
+                    <h1 className="text-2xl font-bold text-gray-900">
+                        {isFormationMode ? 'Gestion des Groupes (Formation Pro)' : 'Gestion des Groupes'}
+                    </h1>
+                    <p className="text-gray-500 mt-1">
+                        {isFormationMode
+                            ? 'Gérez vos cohortes de formation professionnelle'
+                            : 'Organisez vos étudiants en groupes par matière et niveau'}
+                    </p>
                 </div>
                 <Button
                     onClick={() => handleOpenModal(null)}
-                    className="bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/20"
+                    className={`bg-gradient-to-r ${headerGradient} text-white shadow-lg`}
                 >
                     <PlusCircle size={18} className="mr-2" /> Nouveau Groupe
                 </Button>
             </div>
 
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <StatCard
-                    title="Total Groupes"
-                    value={groups.length}
-                    icon={<Users size={24} />}
-                    color="bg-blue-500"
-                />
-                <StatCard
-                    title="Total Étudiants"
-                    value={totalStudents}
-                    icon={<GraduationCap size={24} />}
-                    color="bg-indigo-500"
-                />
-                <StatCard
-                    title="Matières"
-                    value={new Set(groups.map(g => g.subject)).size}
-                    icon={<BookCopy size={24} />}
-                    color="bg-emerald-500"
-                />
-            </div>
-
-            {/* Filters */}
-            <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
-                        <input
-                            type="text"
-                            placeholder="Rechercher un groupe..."
-                            value={searchTerm}
-                            onChange={e => setSearchTerm(e.target.value)}
-                            className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                        />
-                    </div>
-                    <select
-                        value={niveauFilter}
-                        onChange={e => setNiveauFilter(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                    >
-                        <option value="all">Tous les niveaux</option>
-                        {NIVEAUX_SCOLAIRE.map(n => (
-                            <option key={n.key} value={n.key}>{n.nameKey}</option>
-                        ))}
-                    </select>
-                    <select
-                        value={subjectFilter}
-                        onChange={e => setSubjectFilter(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                    >
-                        <option value="all">Toutes les matières</option>
-                        {SUBJECTS.map(subject => (
-                            <option key={subject} value={subject}>{subject}</option>
-                        ))}
-                    </select>
-                </div>
-            </div>
-
             {/* Groups Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                {filteredGroups.map(group => (
-                    <div
-                        key={group.id}
-                        className="group bg-white rounded-xl shadow-sm border border-gray-100 flex flex-col overflow-hidden transition-all duration-300 hover:shadow-lg hover:-translate-y-1"
-                    >
-                        <div className="p-6 flex-grow">
-                            <div className="flex items-start justify-between mb-4">
-                                <div className="flex-1">
-                                    <h3 className="font-bold text-lg text-gray-900 group-hover:text-blue-600 transition-colors">
-                                        {group.name}
-                                    </h3>
-                                    <p className="text-sm text-gray-500 mt-1">{group.subject}</p>
+            {!isModalOpen && (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                    {filteredGroups.map(group => (
+                        <div key={group.id} className="group bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-all">
+                            <div className="p-6">
+                                <div className="flex justify-between items-start mb-4">
+                                    <div>
+                                        <h3 className={`font-bold text-lg text-gray-900 group-hover:text-${themeColor}-600 transition-colors`}>
+                                            {group.name}
+                                        </h3>
+                                        <p className="text-sm text-gray-500">
+                                            {group.type === 'FORMATION' ? group.formation?.name : group.subject}
+                                        </p>
+                                    </div>
+                                    <span className={`px-2.5 py-1 text-xs font-medium rounded-full bg-${themeColor}-50 text-${themeColor}-700`}>
+                                        {group.type === 'FORMATION' ? 'Formation' : group.level}
+                                    </span>
                                 </div>
-                                <div className="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-medium rounded-full border border-blue-100">
-                                    {NIVEAUX_SCOLAIRE.find(n => n.key === group.niveau)?.nameKey || group.niveau}
+
+                                <div className="space-y-2 text-sm text-gray-600 mt-4">
+                                    {group.teacher && (
+                                        <div className="flex items-center gap-2">
+                                            <UserIcon size={14} className="text-gray-400" />
+                                            <span>Prof: <span className="font-medium">{group.teacher.name}</span></span>
+                                        </div>
+                                    )}
+                                    <div className="flex items-center gap-2">
+                                        <Users size={14} className="text-gray-400" />
+                                        <span>{group.students?.length || 0} Étudiants</span>
+                                    </div>
+                                    {group.room && (
+                                        <div className="flex items-center gap-2">
+                                            <Briefcase size={14} className="text-gray-400" />
+                                            <span>Salle: {group.room}</span>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
-
-                            <div className="mt-4 pt-4 border-t border-gray-100 space-y-3">
-                                {group.teacherName && (
-                                    <p className="flex items-center gap-2 text-sm text-gray-600">
-                                        <UserIcon size={14} className="text-gray-400" />
-                                        <strong className="font-medium">Professeur:</strong> {group.teacherName}
-                                    </p>
+                            <div className="px-4 py-3 bg-gray-50/50 border-t border-gray-100 flex justify-end gap-2">
+                                {group.whatsappUrl && (
+                                    <a href={group.whatsappUrl} target="_blank" className="p-2 text-green-600 hover:bg-green-100 rounded-lg">
+                                        <MessageSquare size={18} />
+                                    </a>
                                 )}
-                                <p className="flex items-center gap-2 text-sm text-gray-600">
-                                    <Users size={14} className="text-gray-400" />
-                                    <strong className="font-medium">Étudiants:</strong> {group.studentIds.length}
-                                </p>
+                                <button onClick={() => handleOpenModal(group)} className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg">
+                                    <Edit size={18} />
+                                </button>
+                                <button onClick={() => handleDelete(group.id)} className="p-2 text-red-600 hover:bg-red-100 rounded-lg">
+                                    <Trash2 size={18} />
+                                </button>
                             </div>
                         </div>
-
-                        <div className="bg-gray-50/50 px-4 py-3 border-t border-gray-100 flex justify-end gap-2">
-                            {group.whatsappGroup && (
-                                <a
-                                    href={group.whatsappGroup}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                    title="WhatsApp"
-                                >
-                                    <MessageSquare size={18} />
-                                </a>
-                            )}
-                            <button
-                                onClick={() => handleOpenModal(group)}
-                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                title="Modifier"
-                            >
-                                <Edit size={18} />
-                            </button>
-                            <button
-                                onClick={() => handleDelete(group)}
-                                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                title="Supprimer"
-                            >
-                                <Trash2 size={18} />
-                            </button>
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {filteredGroups.length === 0 && (
-                <div className="text-center py-12 bg-white rounded-xl border border-gray-100">
-                    <Users size={64} className="mx-auto text-gray-300 mb-4" />
-                    <h3 className="text-lg font-medium text-gray-900">Aucun groupe trouvé</h3>
-                    <p className="text-gray-500 mt-1">Créez votre premier groupe pour commencer</p>
+                    ))}
                 </div>
             )}
 
-            {/* Custom Colorful Modal */}
+            {/* Form View (Replaces Grid) */}
+            {isModalOpen && (
+                <div className="bg-white rounded-3xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
+                    <div className={`relative overflow-hidden bg-gradient-to-br ${headerGradient} p-8 text-white`}>
+                        <div className="absolute top-0 right-0 -mt-10 -mr-10 w-40 h-40 bg-white/10 rounded-full blur-3xl"></div>
+                        <div className="absolute bottom-0 left-0 -mb-10 -ml-10 w-40 h-40 bg-black/10 rounded-full blur-3xl"></div>
 
-
-            {/* Custom Colorful Modal */}
-            {
-                isModalOpen && (
-                    <div
-                        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50"
-                        onClick={(e) => {
-                            if (e.target === e.currentTarget) handleCloseModal();
-                        }}
-                    >
-                        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-                            {/* Blue Gradient Header */}
-                            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-5 text-white">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
-                                            <Users size={24} />
-                                        </div>
-                                        <div>
-                                            <h2 className="text-xl font-bold">
-                                                {editingGroup ? 'Modifier le groupe' : 'Nouveau groupe'}
-                                            </h2>
-                                            <p className="text-blue-100 text-sm mt-0.5">
-                                                {editingGroup ? 'Mettez à jour les informations du groupe' : 'Créez un nouveau groupe d\'étudiants'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={handleCloseModal}
-                                        className="p-2 hover:bg-white/20 rounded-lg transition-colors"
-                                    >
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                        </svg>
-                                    </button>
+                        <div className="relative z-10">
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="p-2 bg-white/20 rounded-xl backdrop-blur-sm">
+                                    <ThemeIcon size={24} className="text-white" />
                                 </div>
+                                <h2 className="text-3xl font-bold tracking-tight">
+                                    {editingGroup ? 'Modifier le Groupe' : 'Créer un Nouveau Groupe'}
+                                </h2>
+                            </div>
+                            <p className="text-white/90 font-medium ml-1 text-lg">
+                                {isFormationMode
+                                    ? 'Configurez une nouvelle cohorte de formation professionnelle'
+                                    : 'Organisez une nouvelle classe de soutien scolaire'}
+                            </p>
+                        </div>
+                    </div>
+
+                    <form onSubmit={handleFormSubmit} className="p-8 space-y-8 bg-gray-50/50">
+                        {/* Section 1: Informations Générales */}
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 relative overflow-hidden group hover:shadow-md transition-all duration-300">
+                            <div className={`absolute top-0 left-0 w-1 h-full bg-gradient-to-b ${headerGradient}`}></div>
+                            <div className="flex items-center gap-2 mb-6 text-gray-800">
+                                <BookCopy size={20} className={`text-${themeColor}-600`} />
+                                <h3 className="font-bold text-lg">Informations Principales</h3>
                             </div>
 
-                            {/* Form Content */}
-                            <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto">
-                                <div className="p-6 space-y-6">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        {/* Group Name */}
-                                        <div>
-                                            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                                                <div className="p-1.5 bg-purple-100 text-purple-600 rounded-lg">
-                                                    <Users size={16} />
-                                                </div>
-                                                Nom du groupe *
-                                            </label>
-                                            <input
-                                                type="text"
-                                                name="name"
-                                                value={formData.name || ''}
-                                                onChange={handleFormChange}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="col-span-2">
+                                    <label className="block text-sm font-bold text-gray-700 mb-2">Nom du Groupe <span className="text-red-500">*</span></label>
+                                    <div className="relative">
+                                        <input
+                                            required
+                                            type="text"
+                                            className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none transition-all font-medium"
+                                            value={formData.name}
+                                            onChange={e => setFormData({ ...formData, name: e.target.value })}
+                                            placeholder="Ex : Groupe Excellence 2024"
+                                        />
+                                        <Users className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                                    </div>
+                                    <p className="text-xs text-gray-500 mt-2 ml-1">Le nom qui apparaîtra sur les emplois du temps et les listes.</p>
+                                </div>
+
+                                {isFormationMode && (
+                                    <div className="col-span-2">
+                                        <label className="block text-sm font-bold text-gray-700 mb-2">Formation Associée <span className="text-red-500">*</span></label>
+                                        <div className="relative">
+                                            <select
                                                 required
-                                                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none transition-all"
-                                                placeholder="Ex: Groupe A - Maths"
-                                            />
-                                        </div>
-
-                                        {/* Subject */}
-                                        <div>
-                                            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                                                <div className="p-1.5 bg-emerald-100 text-emerald-600 rounded-lg">
-                                                    <BookCopy size={16} />
-                                                </div>
-                                                Matière *
-                                            </label>
-                                            <select
-                                                name="subject"
-                                                value={formData.subject || ''}
-                                                onChange={handleFormChange}
-                                                required
-                                                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                className="w-full pl-10 pr-10 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none transition-all appearance-none bg-white font-medium"
+                                                value={formData.formationId}
+                                                onChange={e => setFormData({ ...formData, formationId: e.target.value })}
                                             >
-                                                <option value="">Sélectionner une matière</option>
-                                                {SUBJECTS.map(subject => (
-                                                    <option key={subject} value={subject}>{subject}</option>
+                                                <option value="">Sélectionner la formation...</option>
+                                                {formations.map(f => (
+                                                    <option key={f.id} value={f.id}>{f.name}</option>
                                                 ))}
                                             </select>
+                                            <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                                            <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                                            </div>
                                         </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
 
-                                        {/* Niveau */}
-                                        <div>
-                                            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                                                <div className="p-1.5 bg-blue-100 text-blue-600 rounded-lg">
-                                                    <GraduationCap size={16} />
-                                                </div>
-                                                Niveau *
-                                            </label>
+                        {/* Section 2: Détails Académiques (Only for Soutien) */}
+                        {!isFormationMode && (
+                            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 relative overflow-hidden group hover:shadow-md transition-all duration-300">
+                                <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-blue-500 to-cyan-500"></div>
+                                <div className="flex items-center gap-2 mb-6 text-gray-800">
+                                    <GraduationCap size={20} className="text-blue-600" />
+                                    <h3 className="font-bold text-lg">Détails Académiques</h3>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div>
+                                        <label className="block text-sm font-bold text-gray-700 mb-2">Niveau Scolaire</label>
+                                        <div className="relative">
                                             <select
-                                                name="niveau"
-                                                value={formData.niveau || ''}
-                                                onChange={handleFormChange}
-                                                required
-                                                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all"
+                                                className="w-full pl-10 pr-10 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all appearance-none bg-white font-medium"
+                                                value={formData.level}
+                                                onChange={e => setFormData({ ...formData, level: e.target.value })}
                                             >
-                                                <option value="">Sélectionner un niveau</option>
-                                                {NIVEAUX_SCOLAIRE.map(n => (
-                                                    <option key={n.key} value={n.key}>{n.nameKey}</option>
-                                                ))}
+                                                <option value="">Choisir le niveau...</option>
+                                                {NIVEAUX_SCOLAIRE.map(n => <option key={n.key} value={n.key}>{n.nameKey}</option>)}
                                             </select>
+                                            <TrendingUp className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                                            <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                                            </div>
                                         </div>
+                                    </div>
 
-                                        {/* Teacher */}
-                                        <div>
-                                            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                                                <div className="p-1.5 bg-amber-100 text-amber-600 rounded-lg">
-                                                    <UserIcon size={16} />
-                                                </div>
-                                                Professeur
-                                            </label>
+                                    <div>
+                                        <label className="block text-sm font-bold text-gray-700 mb-2">Matière Enseignée</label>
+                                        <div className="relative">
                                             <select
-                                                name="teacherName"
-                                                value={formData.teacherName || ''}
-                                                onChange={handleFormChange}
-                                                disabled={!formData.niveau}
-                                                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                                className="w-full pl-10 pr-10 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all appearance-none bg-white font-medium"
+                                                value={formData.subject}
+                                                onChange={e => setFormData({ ...formData, subject: e.target.value })}
                                             >
-                                                <option value="">
-                                                    {!formData.niveau ? 'Sélectionner un niveau d\'abord' : 'Sélectionner un professeur'}
-                                                </option>
-                                                {filteredProfessors.map(prof => (
-                                                    <option key={prof.id} value={prof.name}>{prof.name}</option>
-                                                ))}
+                                                <option value="">Choisir la matière...</option>
+                                                {SUBJECTS.map(s => <option key={s} value={s}>{s}</option>)}
                                             </select>
-                                            {formData.niveau && filteredProfessors.length === 0 && (
-                                                <p className="text-xs text-amber-600 mt-1">
-                                                    Aucun professeur disponible pour ce niveau
-                                                </p>
-                                            )}
-                                        </div>
-
-                                        {/* Room/Salle */}
-                                        <div>
-                                            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                                                <div className="p-1.5 bg-indigo-100 text-indigo-600 rounded-lg">
-                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                                                    </svg>
-                                                </div>
-                                                Salle
-                                            </label>
-                                            <select
-                                                name="room"
-                                                value={formData.room || ''}
-                                                onChange={handleFormChange}
-                                                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all"
-                                            >
-                                                <option value="">Sélectionner une salle</option>
-                                                {salles.map(salle => (
-                                                    <option key={salle.id} value={salle.name}>
-                                                        {salle.name} - {salle.type}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-
-                                        {/* WhatsApp Link */}
-                                        <div className="md:col-span-2">
-                                            <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                                                <div className="p-1.5 bg-green-100 text-green-600 rounded-lg">
-                                                    <MessageSquare size={16} />
-                                                </div>
-                                                Lien WhatsApp
-                                            </label>
-                                            <div className="relative">
-                                                <LinkIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
-                                                <input
-                                                    type="url"
-                                                    name="whatsappGroup"
-                                                    value={formData.whatsappGroup || ''}
-                                                    onChange={handleFormChange}
-                                                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500/20 focus:border-green-500 outline-none transition-all"
-                                                    placeholder="https://chat.whatsapp.com/..."
-                                                />
+                                            <BookCopy className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                                            <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
+                            </div>
+                        )}
 
-                                {/* Footer */}
-                                <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
-                                    <Button
-                                        type="button"
-                                        onClick={handleCloseModal}
-                                        className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50"
-                                    >
-                                        Annuler
-                                    </Button>
-                                    <Button
-                                        type="submit"
-                                        className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-600/20"
-                                    >
-                                        <PlusCircle size={18} className="mr-2" />
-                                        Enregistrer
-                                    </Button>
+                        {/* Section 3: Logistique & Contact */}
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 relative overflow-hidden group hover:shadow-md transition-all duration-300">
+                            <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-emerald-500 to-teal-500"></div>
+                            <div className="flex items-center gap-2 mb-6 text-gray-800">
+                                <Users size={20} className="text-emerald-600" />
+                                <h3 className="font-bold text-lg">Logistique & Contact</h3>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-700 mb-2">Professeur Attitré</label>
+                                    <div className="relative">
+                                        <select
+                                            className="w-full pl-10 pr-10 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all appearance-none bg-white font-medium"
+                                            value={formData.teacherId}
+                                            onChange={e => setFormData({ ...formData, teacherId: e.target.value })}
+                                        >
+                                            <option value="">Sans professeur...</option>
+                                            {teachers.map(t => (
+                                                <option key={t.id} value={t.id}>{t.name}</option>
+                                            ))}
+                                        </select>
+                                        <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                                        <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                                            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                                        </div>
+                                    </div>
                                 </div>
-                            </form>
+
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-700 mb-2">Salle de Cours</label>
+                                    <div className="relative">
+                                        <select
+                                            className="w-full pl-10 pr-10 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all appearance-none bg-white font-medium"
+                                            value={formData.room}
+                                            onChange={e => setFormData({ ...formData, room: e.target.value })}
+                                        >
+                                            <option value="">Sélectionner une salle...</option>
+                                            {rooms.map(r => (
+                                                <option key={r.id} value={r.name}>{r.name} ({r.capacity || '?'} places) {r.type ? `- ${r.type}` : ''}</option>
+                                            ))}
+                                        </select>
+                                        <Building className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                                        <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                                            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="col-span-2">
+                                    <label className="block text-sm font-bold text-gray-700 mb-2">Lien WhatsApp du Groupe</label>
+                                    <div className="relative">
+                                        <input
+                                            type="url"
+                                            className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-green-500/20 focus:border-green-500 outline-none transition-all font-medium"
+                                            value={formData.whatsappUrl}
+                                            onChange={e => setFormData({ ...formData, whatsappUrl: e.target.value })}
+                                            placeholder="https://chat.whatsapp.com/..."
+                                        />
+                                        <MessageSquare className="absolute left-3 top-1/2 -translate-y-1/2 text-green-500" size={18} />
+                                    </div>
+                                    <p className="text-xs text-gray-500 mt-2 ml-1">Ce lien sera accessible directement depuis la liste des groupes.</p>
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                )
-            }
-        </div >
+
+                        {/* Footer Actions */}
+                        <div className="flex justify-end gap-4 pt-6">
+                            <button
+                                type="button"
+                                onClick={() => setIsModalOpen(false)}
+                                className="px-6 py-3 rounded-xl font-bold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 transition-all"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                type="submit"
+                                className={`px-8 py-3 rounded-xl font-bold text-white shadow-lg bg-gradient-to-r ${headerGradient} transform hover:-translate-y-1 transition-all duration-200`}
+                            >
+                                {editingGroup ? 'Enregistrer les Modifications' : 'Créer le Groupe'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            <style jsx>{`
+                .label { @apply block text-sm font-medium text-gray-700 mb-1.5; }
+                .input-field { @apply w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-${themeColor}-500/20 focus:border-${themeColor}-500 outline-none transition-all; }
+            `}</style>
+        </div>
+    );
+};
+
+export default function GroupsPage() {
+    return (
+        <Suspense fallback={<div>Chargement...</div>}>
+            <GroupsContent />
+        </Suspense>
     );
 }

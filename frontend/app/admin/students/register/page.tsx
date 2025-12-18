@@ -118,10 +118,14 @@ export default function RegisterStudentPage() {
         setError('');
 
         try {
-            await api.post('/students', {
+            const studentData = {
                 ...formData,
                 subjects: subjects,
-            });
+                inscriptionFee: inscriptionFee,
+                amountPaid: calculateTotal()
+            };
+
+            await api.post('/students', studentData);
             router.push('/admin/students');
         } catch (err: any) {
             setError(err.response?.data?.message || 'Failed to register student');

@@ -19,7 +19,7 @@ async function main() {
     const adminPassword = await bcrypt.hash('admin123', 10);
     const admin = await prisma.user.create({
         data: {
-            email: 'admin@school.com',
+            email: 'admin@injahi.com',
             password: adminPassword,
             name: 'Admin User',
             role: 'ADMIN',
@@ -43,7 +43,7 @@ async function main() {
     console.log('✅ USERS CREATED SUCCESSFULLY');
     console.log('--------------------------------');
     console.log('👤 ADMIN:');
-    console.log('   Email:    admin@school.com');
+    console.log('   Email:    admin@injahi.com');
     console.log('   Password: admin123');
     console.log('--------------------------------');
     console.log('👤 SECRETARY:');

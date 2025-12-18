@@ -3,6 +3,7 @@ import {
     createPayment,
     getAllPayments,
     getPaymentById,
+    getPaymentAnalytics,
 } from './payments.service';
 import { sendSuccess, sendError } from '../../utils/response';
 
@@ -49,5 +50,14 @@ export const getById = async (req: Request, res: Response): Promise<void> => {
         sendSuccess(res, payment, 'Payment retrieved successfully', 200);
     } catch (error: any) {
         sendError(res, error.message, 'Failed to retrieve payment', 404);
+    }
+};
+
+export const getAnalytics = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const analytics = await getPaymentAnalytics();
+        sendSuccess(res, analytics, 'Payment analytics retrieved successfully', 200);
+    } catch (error: any) {
+        sendError(res, error.message, 'Failed to retrieve payment analytics', 500);
     }
 };

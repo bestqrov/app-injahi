@@ -33,6 +33,7 @@ export const formationsService = {
             totalFormations: number;
             totalInscriptions: number;
             totalRevenue: number;
+            monthlyRevenue: number;
             recentInscriptions: any[];
         }>('/formations/analytics');
         return response.data;

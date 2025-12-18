@@ -25,6 +25,7 @@ import {
 interface Receipt {
     id: number;
     date: string;
+    time?: string;
     receiptNumber: string;
     issuedTo: string;
     phoneNumber?: string;
@@ -47,6 +48,7 @@ export default function RecuPage() {
 
     const initialFormState = {
         date: new Date().toISOString().substring(0, 10),
+        time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
         receiptNumber: `RCPT-${new Date().getFullYear()}-${String(receipts.length + 1).padStart(3, '0')}`,
         issuedTo: '',
         phoneNumber: '',
@@ -62,7 +64,8 @@ export default function RecuPage() {
     const [schoolProfile, setSchoolProfile] = useState({
         schoolName: 'INSTITUT INJAHI',
         address: 'Ouarzazate, Maroc',
-        phone: '+212639-728327'
+        phone: '+212639-728327',
+        logo: null as string | null
     });
     const totalAmount = useMemo(() => formData.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0), [formData.items]);
 
@@ -80,7 +83,8 @@ export default function RecuPage() {
                 setSchoolProfile({
                     schoolName: profile.schoolName || 'INSTITUT INJAHI',
                     address: profile.address || 'Ouarzazate, Maroc',
-                    phone: profile.phone || '+212639-728327'
+                    phone: profile.phone || '+212639-728327',
+                    logo: profile.logo || profile.logoUrl || null
                 });
             } catch (error) {
                 console.error('Failed to parse school profile:', error);
@@ -111,6 +115,7 @@ export default function RecuPage() {
         const receiptData: Receipt = {
             id: editingReceipt?.id || Date.now(),
             date: formData.date,
+            time: formData.time,
             receiptNumber: formData.receiptNumber,
             issuedTo: formData.issuedTo,
             phoneNumber: formData.phoneNumber,
@@ -146,6 +151,7 @@ export default function RecuPage() {
         if (!printWindow) return;
 
         const currentDate = new Date(receipt.date).toLocaleDateString('fr-FR');
+        const currentTime = receipt.time || new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
         const items = receipt.items.map(item =>
             `<div class="flex"><span>${item.description}</span><span>${item.amount.toFixed(2)} MAD</span></div>`
         ).join('');
@@ -176,15 +182,20 @@ export default function RecuPage() {
                 </style>
             </head>
             <body>
-                <div class="center header bold">${schoolProfile.schoolName}</div>
-                <div class="center small">${schoolProfile.address}</div>
-                <div class="center small">Tel: ${schoolProfile.phone}</div>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                    ${schoolProfile.logo ? `<img src="${schoolProfile.logo}" style="width: 50px; height: 50px; object-fit: contain;" />` : ''}
+                    <div style="text-align: center; flex: 1;">
+                        <div class="header bold">${schoolProfile.schoolName}</div>
+                        <div class="small">${schoolProfile.address}</div>
+                        <div class="small">Tel: ${schoolProfile.phone}</div>
+                    </div>
+                </div>
                 
-                <div class="center title bold">Reçu ${receipt.receiptType}</div>
+                <div class="center title bold">Reçu de ${receipt.receiptType}</div>
                 <div class="dashed"></div>
                 
                 <div class="flex medium">
-                    <span>Date: ${currentDate}</span>
+                    <span>Date: ${currentDate} ${currentTime}</span>
                     <span>No: ${receipt.receiptNumber}</span>
                 </div>
                 <div class="dashed"></div>
@@ -214,7 +225,7 @@ export default function RecuPage() {
                     <div class="flex"><span>Reste:</span><span class="bold">${(receipt.totalAmount - receipt.amountPaid).toFixed(2)} MAD</span></div>
                 </div>
                 
-                <div class="center medium mt-20">Merci pour votre visite!</div>
+                <div class="center medium mt-20">${schoolProfile.schoolName} vous remercie pour votre paiement!</div>
             </body>
             </html>
         `);
@@ -338,6 +349,7 @@ export default function RecuPage() {
                                     setEditingReceipt(receipt);
                                     setFormData({
                                         date: receipt.date,
+                                        time: receipt.time || new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
                                         receiptNumber: receipt.receiptNumber,
                                         issuedTo: receipt.issuedTo,
                                         phoneNumber: receipt.phoneNumber || '',
@@ -423,6 +435,15 @@ export default function RecuPage() {
                                     onChange={e => setFormData({ ...formData, date: e.target.value })}
                                     className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200"
                                     required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Heure</label>
+                                <input
+                                    type="time"
+                                    value={formData.time}
+                                    onChange={e => setFormData({ ...formData, time: e.target.value })}
+                                    className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200"
                                 />
                             </div>
                             <div>
@@ -614,16 +635,23 @@ export default function RecuPage() {
 
                             <div className="overflow-y-auto p-8 bg-gray-100 flex justify-center">
                                 <div className="bg-white p-4 shadow-sm text-black font-mono text-sm w-[300px]" style={{ fontFamily: '"Courier New", Courier, monospace' }}>
-                                    <div className="text-center font-bold mb-1">{schoolProfile.schoolName}</div>
-                                    <div className="text-center text-xs mb-1">{schoolProfile.address}</div>
-                                    <div className="text-center text-xs mb-4">Tel: {schoolProfile.phone}</div>
+                                    <div className="flex items-center gap-2 mb-4">
+                                        {schoolProfile.logo && (
+                                            <img src={schoolProfile.logo} alt="Logo" className="w-12 h-12 object-contain" />
+                                        )}
+                                        <div className="flex-1 text-center">
+                                            <div className="font-bold mb-1">{schoolProfile.schoolName}</div>
+                                            <div className="text-xs mb-1">{schoolProfile.address}</div>
+                                            <div className="text-xs">Tel: {schoolProfile.phone}</div>
+                                        </div>
+                                    </div>
 
-                                    <div className="text-center font-bold text-base mb-2">Reçu {viewingReceipt.receiptType}</div>
+                                    <div className="text-center font-bold text-base mb-2">Reçu de {viewingReceipt.receiptType}</div>
 
                                     <div className="border-b border-dashed border-black my-2"></div>
 
                                     <div className="flex justify-between text-xs">
-                                        <span>Date: {new Date(viewingReceipt.date).toLocaleDateString('fr-FR')}</span>
+                                        <span>Date: {new Date(viewingReceipt.date).toLocaleDateString('fr-FR')} {viewingReceipt.time || ''}</span>
                                         <span>No: {viewingReceipt.receiptNumber}</span>
                                     </div>
 
@@ -672,7 +700,7 @@ export default function RecuPage() {
                                         </div>
                                     </div>
 
-                                    <div className="text-center text-xs mt-6 mb-2">Merci pour votre visite!</div>
+                                    <div className="text-center text-xs mt-6 mb-2">{schoolProfile.schoolName} vous remercie pour votre paiement!</div>
                                 </div>
                             </div>
 

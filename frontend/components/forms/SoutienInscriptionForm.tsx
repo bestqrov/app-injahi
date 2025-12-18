@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/useAuthStore';
 import api from '@/lib/api';
@@ -21,10 +21,11 @@ import {
 } from 'lucide-react';
 
 interface SoutienInscriptionFormProps {
-    onSuccessRedirect: string;
+    onSuccess?: () => void;
+    onSuccessRedirect?: string;
 }
 
-export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienInscriptionFormProps) {
+export default function SoutienInscriptionForm({ onSuccess, onSuccessRedirect }: SoutienInscriptionFormProps) {
     const router = useRouter();
     const { user } = useAuthStore();
     const [loading, setLoading] = useState(false);
@@ -43,101 +44,94 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
         cin: '',
         address: '',
         phone: '',
+        parentName: '',
+        parentPhone: '',
+        parentRelation: '',
         schoolLevel: '',
         currentSchool: '',
     });
 
-    const [subjects, setSubjects] = useState({
-        maths: false,
-        physique: false,
-        svt: false,
-        francais_comm: false,
-        francais_soutien: false,
-        anglais_comm: false,
-        anglais_soutien: false,
-        allemande_comm: false,
-        allemande_soutien: false,
-        espagnole_comm: false,
-        espagnole_soutien: false,
-        calcul_mental: false,
-    });
+    const [subjects, setSubjects] = useState<Record<string, number>>({});
 
     const [inscriptionFee, setInscriptionFee] = useState(100);
 
-    const subjectPrices: Record<string, Record<string, number>> = {
-        'Lycée': {
-            maths: 300,
-            physique: 300,
-            svt: 250,
-            anglais_comm: 250,
-            francais_soutien: 250,
-        },
-        'Collège': {
-            maths: 200,
-            physique: 200,
-            svt: 150,
-            anglais_comm: 250,
-        },
-        'Primaire': {
-            maths: 200,
-            francais_soutien: 200,
-            francais_comm: 200,
-            calcul_mental: 200,
-        }
-    };
+    // Dynamic subjects list from backend (price is now ignored/manual)
+    const [availableSubjectsByLevel, setAvailableSubjectsByLevel] = useState<Record<string, Array<{ key: string, label: string, category: string, price: number }>>>({});
+
+    useEffect(() => {
+        const fetchSubjects = async () => {
+            try {
+                const response = await api.get('/pricing');
+                if (response.data.success) {
+                    const pricingData = response.data.data;
+                    const newSubjects: Record<string, Array<{ key: string, label: string, category: string, price: number }>> = {};
+
+                    console.log("Pricing API response:", response.data);
+                    pricingData.forEach((item: any) => {
+                        if (item.category !== 'SOUTIEN') return;
+
+                        const level = item.level;
+                        if (!newSubjects[level]) {
+                            newSubjects[level] = [];
+                        }
+
+                        // Normalize key
+                        const key = item.subject
+                            .toLowerCase()
+                            .normalize("NFD")
+                            .replace(/[\u0300-\u036f]/g, "")
+                            .replace(/\s+/g, '_');
+
+                        // Determine category for UI grouping
+                        let category = 'other';
+                        const lowerSub = item.subject.toLowerCase();
+                        if (['maths', 'physique', 'svt', 'sciences'].some(s => lowerSub.includes(s))) {
+                            category = 'scientific';
+                        } else if (['francais', 'anglais', 'arabe', 'espagnole', 'allemande'].some(s => lowerSub.includes(s))) {
+                            category = 'language';
+                        }
+
+                        newSubjects[level].push({
+                            key: key,
+                            label: item.subject,
+                            category: category,
+                            price: item.price || 0
+                        });
+                    });
+                    console.log("Processed Subjects:", newSubjects);
+                    setAvailableSubjectsByLevel(newSubjects);
+                }
+            } catch (error) {
+                console.error("Failed to fetch subjects:", error);
+            }
+        };
+
+        fetchSubjects();
+    }, []);
 
     const getAvailableSubjects = () => {
         const level = formData.schoolLevel;
-        if (!level) return [];
-
-        const subjects = [];
-        if (level === 'Lycée') {
-            subjects.push(
-                { key: 'maths', label: 'Maths', category: 'scientific' },
-                { key: 'physique', label: 'Physique et Chimique', category: 'scientific' },
-                { key: 'svt', label: 'S.V.T', category: 'scientific' },
-                { key: 'anglais_comm', label: 'Anglais', category: 'language' },
-                { key: 'francais_soutien', label: 'Français', category: 'language' },
-            );
-        } else if (level === 'Collège') {
-            subjects.push(
-                { key: 'maths', label: 'Maths', category: 'scientific' },
-                { key: 'physique', label: 'Physique et Chimique', category: 'scientific' },
-                { key: 'svt', label: 'S.V.T', category: 'scientific' },
-                { key: 'anglais_comm', label: 'Anglais', category: 'language' },
-            );
-        } else if (level === 'Primaire') {
-            subjects.push(
-                { key: 'maths', label: 'Maths', category: 'scientific' },
-                { key: 'francais_soutien', label: 'Français', category: 'language' },
-                { key: 'francais_comm', label: 'Français Communication', category: 'language' },
-                { key: 'calcul_mental', label: 'Calcul Mental', category: 'other' },
-            );
-        }
-        return subjects;
+        if (!level || !availableSubjectsByLevel[level]) return [];
+        return availableSubjectsByLevel[level];
     };
 
     const getSelectedSubjects = () => {
         const level = formData.schoolLevel;
         if (!level) return [];
 
-        const levelPrices = subjectPrices[level] || {};
         return Object.entries(subjects)
-            .filter(([_, isSelected]) => isSelected)
-            .map(([key]) => ({
-                name: key.replace('_', ' ').toUpperCase(),
-                price: levelPrices[key] || 0
-            }));
+            .map(([key, price]) => {
+                const subjectList = availableSubjectsByLevel[level] || [];
+                const subjectInfo = subjectList.find(s => s.key === key);
+                return {
+                    name: subjectInfo ? subjectInfo.label : key.replace('_', ' ').toUpperCase(),
+                    price: price
+                };
+            });
     };
 
     const calculateSubjectsTotal = () => {
-        const level = formData.schoolLevel;
-        if (!level) return 0;
-
-        const levelPrices = subjectPrices[level] || {};
-        return Object.entries(subjects).reduce((total, [key, isSelected]) => {
-            return isSelected ? total + (levelPrices[key] || 0) : total;
-        }, 0);
+        return Object.values(subjects).reduce((total, price) => total + price, 0);
     };
 
     const calculateTotal = () => {
@@ -151,7 +145,28 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
 
     const handleSubjectChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, checked } = e.target;
-        setSubjects((prev) => ({ ...prev, [name]: checked }));
+        setSubjects((prev) => {
+            if (checked) {
+                // Find default price
+                let defaultPrice = 0;
+                if (formData.schoolLevel && availableSubjectsByLevel[formData.schoolLevel]) {
+                    const subject = availableSubjectsByLevel[formData.schoolLevel].find(s => s.key === name);
+                    if (subject) defaultPrice = subject.price;
+                }
+                return { ...prev, [name]: defaultPrice };
+            } else {
+                const { [name]: removed, ...rest } = prev;
+                return rest;
+            }
+        });
+    };
+
+    const handlePriceChange = (subjectKey: string, price: string) => {
+        const value = parseFloat(price);
+        setSubjects((prev) => ({
+            ...prev,
+            [subjectKey]: isNaN(value) ? 0 : value
+        }));
     };
 
     const handlePrint = () => {
@@ -261,6 +276,9 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
                 name: formData.name,
                 surname: formData.surname,
                 phone: formData.phone,
+                parentName: formData.parentName,
+                parentPhone: formData.parentPhone,
+                parentRelation: formData.parentRelation,
                 inscriptionFee,
                 subjectsTotal: calculateSubjectsTotal(),
                 total,
@@ -294,7 +312,8 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
 
     const handleSuccessOk = () => {
         setShowSuccessModal(false);
-        router.push(onSuccessRedirect);
+        if (onSuccess) onSuccess();
+        if (onSuccessRedirect) router.push(onSuccessRedirect);
     };
 
     const handleSuccessPrint = () => {
@@ -382,20 +401,58 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
 
                                 <div className="grid grid-cols-2 gap-6">
                                     <Input
+                                        label="Nom du Parent (Tuteur) *"
+                                        name="parentName"
+                                        value={formData.parentName}
+                                        onChange={handleChange}
+                                        required
+                                        placeholder="Nom Complet"
+                                    />
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                            Lien de parenté *
+                                        </label>
+                                        <select
+                                            name="parentRelation"
+                                            value={formData.parentRelation}
+                                            onChange={handleChange}
+                                            required
+                                            className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-colors"
+                                        >
+                                            <option value="">Sélectionner...</option>
+                                            <option value="PÈRE">Père</option>
+                                            <option value="MÈRE">Mère</option>
+                                            <option value="TUTEUR">Tuteur / Autre</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-6 mt-4">
+                                    <Input
+                                        label="Téléphone Parent *"
+                                        name="parentPhone"
+                                        value={formData.parentPhone}
+                                        onChange={handleChange}
+                                        required
+                                        placeholder="06XXXXXXXX"
+                                    />
+                                    <Input
                                         label="Fille ou fils de"
                                         name="fatherName"
                                         value={formData.fatherName}
                                         onChange={handleChange}
                                         placeholder="Nom du père"
                                     />
-                                    <Input
-                                        label="Et de"
-                                        name="motherName"
-                                        value={formData.motherName}
-                                        onChange={handleChange}
-                                        placeholder="Nom de la mère"
-                                    />
                                 </div>
+
+                                <Input
+                                    label="Et de"
+                                    name="motherName"
+                                    value={formData.motherName}
+                                    onChange={handleChange}
+                                    placeholder="Nom de la mère"
+                                    className="mt-4"
+                                />
 
                                 <div className="flex items-center gap-3 mb-4 mt-8">
                                     <div className="bg-orange-100 p-2 rounded-lg">
@@ -447,9 +504,9 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
                                             className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-colors"
                                         >
                                             <option value="">Sélectionner un niveau</option>
-                                            <option value="Primaire">Primaire</option>
-                                            <option value="Collège">Collège</option>
-                                            <option value="Lycée">Lycée</option>
+                                            <option value="PRIMAIRE">Primaire</option>
+                                            <option value="COLLEGE">Collège</option>
+                                            <option value="LYCEE">Lycée</option>
                                         </select>
                                     </div>
                                     <Input
@@ -483,8 +540,8 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
                                             <thead>
                                                 <tr className="bg-gradient-to-r from-green-100 to-emerald-100">
                                                     <th className="border border-gray-200 p-3 text-left font-bold text-gray-700">Matières</th>
-                                                    <th className="border border-gray-200 p-3 text-center font-bold text-gray-700">OUI</th>
-                                                    <th className="border border-gray-200 p-3 text-center font-bold text-gray-700">NON</th>
+                                                    <th className="border border-gray-200 p-3 text-center font-bold text-gray-700">Sélection</th>
+                                                    <th className="border border-gray-200 p-3 text-center font-bold text-gray-700 w-40">Prix (DH)</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="bg-white">
@@ -510,17 +567,19 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
                                                                                 <input
                                                                                     type="checkbox"
                                                                                     name={subject.key}
-                                                                                    checked={subjects[subject.key as keyof typeof subjects]}
+                                                                                    checked={subjects[subject.key] !== undefined}
                                                                                     onChange={handleSubjectChange}
-                                                                                    className="w-5 h-5 text-green-600 rounded focus:ring-green-500"
+                                                                                    className="w-6 h-6 text-green-600 rounded focus:ring-green-500 cursor-pointer"
                                                                                 />
                                                                             </td>
                                                                             <td className="border border-gray-200 p-3 text-center">
                                                                                 <input
-                                                                                    type="checkbox"
-                                                                                    checked={!subjects[subject.key as keyof typeof subjects]}
-                                                                                    readOnly
-                                                                                    className="w-5 h-5 opacity-30"
+                                                                                    type="number"
+                                                                                    value={subjects[subject.key] !== undefined ? subjects[subject.key] : ''}
+                                                                                    onChange={(e) => handlePriceChange(subject.key, e.target.value)}
+                                                                                    disabled={subjects[subject.key] === undefined}
+                                                                                    placeholder="0"
+                                                                                    className="w-full px-2 py-1 border border-gray-300 rounded text-right focus:border-green-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
                                                                                 />
                                                                             </td>
                                                                         </tr>
@@ -542,17 +601,19 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
                                                                                 <input
                                                                                     type="checkbox"
                                                                                     name={subject.key}
-                                                                                    checked={subjects[subject.key as keyof typeof subjects]}
+                                                                                    checked={subjects[subject.key] !== undefined}
                                                                                     onChange={handleSubjectChange}
-                                                                                    className="w-5 h-5 text-green-600 rounded focus:ring-green-500"
+                                                                                    className="w-6 h-6 text-green-600 rounded focus:ring-green-500 cursor-pointer"
                                                                                 />
                                                                             </td>
                                                                             <td className="border border-gray-200 p-3 text-center">
                                                                                 <input
-                                                                                    type="checkbox"
-                                                                                    checked={!subjects[subject.key as keyof typeof subjects]}
-                                                                                    readOnly
-                                                                                    className="w-5 h-5 opacity-30"
+                                                                                    type="number"
+                                                                                    value={subjects[subject.key] !== undefined ? subjects[subject.key] : ''}
+                                                                                    onChange={(e) => handlePriceChange(subject.key, e.target.value)}
+                                                                                    disabled={subjects[subject.key] === undefined}
+                                                                                    placeholder="0"
+                                                                                    className="w-full px-2 py-1 border border-gray-300 rounded text-right focus:border-green-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
                                                                                 />
                                                                             </td>
                                                                         </tr>
@@ -574,17 +635,19 @@ export default function SoutienInscriptionForm({ onSuccessRedirect }: SoutienIns
                                                                                 <input
                                                                                     type="checkbox"
                                                                                     name={subject.key}
-                                                                                    checked={subjects[subject.key as keyof typeof subjects]}
+                                                                                    checked={subjects[subject.key] !== undefined}
                                                                                     onChange={handleSubjectChange}
-                                                                                    className="w-5 h-5 text-green-600 rounded focus:ring-green-500"
+                                                                                    className="w-6 h-6 text-green-600 rounded focus:ring-green-500 cursor-pointer"
                                                                                 />
                                                                             </td>
                                                                             <td className="border border-gray-200 p-3 text-center">
                                                                                 <input
-                                                                                    type="checkbox"
-                                                                                    checked={!subjects[subject.key as keyof typeof subjects]}
-                                                                                    readOnly
-                                                                                    className="w-5 h-5 opacity-30"
+                                                                                    type="number"
+                                                                                    value={subjects[subject.key] !== undefined ? subjects[subject.key] : ''}
+                                                                                    onChange={(e) => handlePriceChange(subject.key, e.target.value)}
+                                                                                    disabled={subjects[subject.key] === undefined}
+                                                                                    placeholder="0"
+                                                                                    className="w-full px-2 py-1 border border-gray-300 rounded text-right focus:border-green-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
                                                                                 />
                                                                             </td>
                                                                         </tr>

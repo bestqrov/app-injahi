@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     TrendingUp,
     Users,
@@ -14,6 +15,7 @@ import {
 import { getStudentAnalytics } from '@/lib/services/students';
 
 export default function SoutienDashboard() {
+    const router = useRouter();
     const [stats, setStats] = useState({
         totalStudents: 0,
         totalInscriptions: 0,
@@ -90,8 +92,8 @@ export default function SoutienDashboard() {
                     trend={8}
                 />
                 <StatCard
-                    title="Revenu Total"
-                    value={`${stats.totalRevenue} DH`}
+                    title="Total Profit"
+                    value={`${Number(stats.totalRevenue).toFixed(2)} MAD`}
                     icon={DollarSign}
                     color="bg-green-500"
                     trend={24}
@@ -122,7 +124,7 @@ export default function SoutienDashboard() {
                                         </div>
                                     </div>
                                     <div className="text-right">
-                                        <p className="font-bold text-gray-800">{inscription.amount} DH</p>
+                                        <p className="font-bold text-gray-800">{Number(inscription.amount).toFixed(2)} MAD</p>
                                         <span className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded-full">Payé</span>
                                     </div>
                                 </div>
@@ -135,22 +137,34 @@ export default function SoutienDashboard() {
                 <div className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-2xl shadow-lg p-6 text-white">
                     <h3 className="text-lg font-bold mb-4">Actions Rapides</h3>
                     <div className="grid grid-cols-2 gap-4">
-                        <button className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group">
+                        <button
+                            onClick={() => router.push('/admin/students/register')}
+                            className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group"
+                        >
                             <GraduationCap className="mb-3 text-blue-400 group-hover:scale-110 transition-transform" size={24} />
                             <p className="font-medium">Nouvel Étudiant</p>
                             <p className="text-sm text-gray-400 mt-1">Inscrire un élève</p>
                         </button>
-                        <button className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group">
+                        <button
+                            onClick={() => router.push('/admin/students')}
+                            className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group"
+                        >
                             <Users className="mb-3 text-purple-400 group-hover:scale-110 transition-transform" size={24} />
                             <p className="font-medium">Liste Étudiants</p>
                             <p className="text-sm text-gray-400 mt-1">Voir tous les élèves</p>
                         </button>
-                        <button className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group">
+                        <button
+                            onClick={() => router.push('/admin/groups')}
+                            className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group"
+                        >
                             <Calendar className="mb-3 text-orange-400 group-hover:scale-110 transition-transform" size={24} />
                             <p className="font-medium">Planning</p>
                             <p className="text-sm text-gray-400 mt-1">Gérer les cours</p>
                         </button>
-                        <button className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group">
+                        <button
+                            onClick={() => router.push('/admin/finance')}
+                            className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group"
+                        >
                             <TrendingUp className="mb-3 text-green-400 group-hover:scale-110 transition-transform" size={24} />
                             <p className="font-medium">Rapports</p>
                             <p className="text-sm text-gray-400 mt-1">Voir les statistiques</p>

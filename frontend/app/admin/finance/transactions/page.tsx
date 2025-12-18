@@ -13,6 +13,8 @@ import {
     Wallet,
     X
 } from 'lucide-react';
+import { triggerDashboardRefresh } from '@/lib/utils/dashboardRefresh';
+import { transactionsApi } from '@/lib/services/transactions';
 
 interface Transaction {
     id: string;
@@ -27,6 +29,13 @@ interface TransactionStats {
     totalIncome: number;
     totalExpense: number;
     balance: number;
+}
+
+interface Personnel {
+    id: string;
+    name: string;
+    description: string;
+    role: string;
 }
 
 export default function TransactionsPage() {
@@ -44,65 +53,151 @@ export default function TransactionsPage() {
     const [description, setDescription] = useState('');
     const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
 
+    // Personnel state
+    const [personnel, setPersonnel] = useState<Personnel[]>([]);
+    const [selectedPersonnel, setSelectedPersonnel] = useState('');
+    const [isSalary, setIsSalary] = useState(false);
+
     useEffect(() => {
         loadTransactions();
+        loadStats();
+        loadPersonnel();
     }, []);
 
-    const loadTransactions = () => {
+    const loadPersonnel = async () => {
         try {
-            const stored = localStorage.getItem('transactions');
-            if (stored) {
-                const data: Transaction[] = JSON.parse(stored);
-                setTransactions(data);
-                calculateStats(data);
+            const token = localStorage.getItem('token');
+            const headers = { 'Authorization': `Bearer ${token}` };
+
+            // Fetch Teachers
+            const teachersRes = await fetch('http://localhost:5000/api/teachers', { headers });
+            const teachersData = await teachersRes.json();
+
+            // Fetch Users (Admins/Secretaries)
+            const usersRes = await fetch('http://localhost:5000/api/users', { headers });
+            const usersData = await usersRes.json();
+
+            const allPersonnel: Personnel[] = [];
+
+            if (teachersData.success && teachersData.data) {
+                teachersData.data.forEach((t: any) => {
+                    allPersonnel.push({
+                        id: t.id,
+                        name: `${t.name} ${t.surname || ''}`.trim(),
+                        description: `Enseignant (${t.paymentType})`,
+                        role: 'TEACHER'
+                    });
+                });
             }
+
+            if (usersData.success && usersData.data) {
+                usersData.data.forEach((u: any) => {
+                    allPersonnel.push({
+                        id: u.id,
+                        name: u.name,
+                        description: u.role,
+                        role: u.role
+                    });
+                });
+            }
+
+            setPersonnel(allPersonnel);
         } catch (error) {
-            console.error('Failed to load transactions:', error);
+            console.error('Failed to load personnel:', error);
         }
     };
 
-    const calculateStats = (data: Transaction[]) => {
-        const totalIncome = data.filter(t => t.type === 'INCOME').reduce((sum, t) => sum + t.amount, 0);
-        const totalExpense = data.filter(t => t.type === 'EXPENSE').reduce((sum, t) => sum + t.amount, 0);
-        setStats({
-            totalIncome,
-            totalExpense,
-            balance: totalIncome - totalExpense
-        });
+    const loadTransactions = async () => {
+        try {
+            setLoading(true);
+            const result = await transactionsApi.getAll();
+            if (result.success) {
+                setTransactions(result.data || []);
+            } else {
+                console.error('Failed to load transactions:', result);
+            }
+        } catch (error) {
+            console.error('Failed to load transactions:', error);
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const loadStats = async () => {
+        try {
+            const result = await transactionsApi.getStats();
+            if (result.success) {
+                setStats(result.data);
+            } else {
+                console.error('Failed to load stats:', result);
+            }
+        } catch (error) {
+            console.error('Failed to load stats:', error);
+        }
+    };
+
+
+
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        const newTransaction: Transaction = {
-            id: Date.now().toString(),
-            type: transactionType,
-            amount: parseFloat(amount),
-            category: category,
-            description: description,
-            date: date
-        };
+        try {
+            console.log('Creating transaction...');
 
-        const updated = [...transactions, newTransaction];
-        setTransactions(updated);
-        localStorage.setItem('transactions', JSON.stringify(updated));
-        calculateStats(updated);
+            const result = await transactionsApi.create({
+                type: transactionType,
+                amount: parseFloat(amount),
+                category: category,
+                description: description,
+                date: date
+            });
 
-        // Reset form
-        setAmount('');
-        setCategory('');
-        setDescription('');
-        setDate(new Date().toISOString().split('T')[0]);
-        setShowModal(false);
+            console.log('API Response:', result);
+
+            if (result.success) {
+                // Reload transactions and stats
+                await loadTransactions();
+                await loadStats();
+
+                // Trigger dashboard refresh
+                triggerDashboardRefresh();
+
+                // Reset form
+                setAmount('');
+                setCategory('');
+                setDescription('');
+                setDate(new Date().toISOString().split('T')[0]);
+                setShowModal(false);
+            } else {
+                console.error('Transaction creation failed:', result);
+                alert(`Erreur: ${result.error || result.message || 'Erreur inconnue'}`);
+            }
+        } catch (error: any) {
+            console.error('Error creating transaction:', error);
+            alert(`Erreur: ${error.message || 'Impossible de créer la transaction'}`);
+        }
     };
 
-    const handleDelete = (id: string) => {
+    const handleDelete = async (id: string) => {
         if (!confirm('Êtes-vous sûr de vouloir supprimer cette transaction ?')) return;
 
-        const updated = transactions.filter(t => t.id !== id);
-        setTransactions(updated);
-        localStorage.setItem('transactions', JSON.stringify(updated));
-        calculateStats(updated);
+        try {
+            const result = await transactionsApi.delete(id);
+
+            if (result.success) {
+                // Reload transactions and stats
+                await loadTransactions();
+                await loadStats();
+
+                // Trigger dashboard refresh
+                triggerDashboardRefresh();
+            } else {
+                alert(`Erreur: ${result.error || result.message || 'Erreur lors de la suppression'}`);
+            }
+        } catch (error: any) {
+            console.error('Error deleting transaction:', error);
+            alert(`Erreur: ${error.message || 'Impossible de supprimer la transaction'}`);
+        }
     };
 
     const filteredTransactions = transactions.filter(t => {
@@ -299,7 +394,11 @@ export default function TransactionsPage() {
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => setTransactionType('EXPENSE')}
+                                        onClick={() => {
+                                            setTransactionType('EXPENSE');
+                                            // Reset salary toggle when switching types
+                                            if (transactionType !== 'EXPENSE') setIsSalary(false);
+                                        }}
                                         className={`py-3 rounded-xl font-bold border-2 transition-all ${transactionType === 'EXPENSE'
                                             ? 'border-red-500 bg-red-50 text-red-600'
                                             : 'border-gray-200 text-gray-500 hover:border-gray-300'
@@ -309,6 +408,57 @@ export default function TransactionsPage() {
                                     </button>
                                 </div>
                             </div>
+
+                            {/* Salary Selection */}
+                            {transactionType === 'EXPENSE' && (
+                                <div className="bg-gray-50 p-4 rounded-xl space-y-4">
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={isSalary}
+                                            onChange={(e) => {
+                                                setIsSalary(e.target.checked);
+                                                if (e.target.checked) {
+                                                    setCategory('Salaire');
+                                                } else {
+                                                    setCategory('');
+                                                    setSelectedPersonnel('');
+                                                    setDescription('');
+                                                }
+                                            }}
+                                            className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+                                        />
+                                        <span className="font-semibold text-gray-700">Est-ce un salaire ?</span>
+                                    </label>
+
+                                    {isSalary && (
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-600 mb-2">
+                                                Bénéficiaire (Employé)
+                                            </label>
+                                            <select
+                                                value={selectedPersonnel}
+                                                onChange={(e) => {
+                                                    const id = e.target.value;
+                                                    setSelectedPersonnel(id);
+                                                    const person = personnel.find(p => p.id === id);
+                                                    if (person) {
+                                                        setDescription(`Salaire - ${person.name} (${person.description})`);
+                                                    }
+                                                }}
+                                                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none bg-white"
+                                            >
+                                                <option value="">Sélectionner un employé...</option>
+                                                {personnel.map(p => (
+                                                    <option key={p.id} value={p.id}>
+                                                        {p.name} - {p.description}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">Montant (MAD)</label>
@@ -331,7 +481,8 @@ export default function TransactionsPage() {
                                     onChange={(e) => setCategory(e.target.value)}
                                     required
                                     placeholder="Ex: Loyer, Facture, etc."
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                                    readOnly={isSalary} // Lock category if salary
+                                    className={`w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none ${isSalary ? 'bg-gray-100 text-gray-500' : ''}`}
                                 />
                             </div>
 

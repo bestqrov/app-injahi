@@ -1,4 +1,4 @@
-# 🚀 Quick Start Guide - School Management System Backend
+# 🚀 Quick Start Guide - ArwaEduc School Management System
 
 ## ✅ What's Already Done
 
