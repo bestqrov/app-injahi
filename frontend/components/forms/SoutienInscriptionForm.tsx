@@ -70,7 +70,14 @@ export default function SoutienInscriptionForm({ onSuccess, onSuccessRedirect }:
                     pricingData.forEach((item: any) => {
                         if (item.category !== 'SOUTIEN') return;
 
-                        const level = item.level;
+                        const levelRaw = item.level;
+                        let level = levelRaw;
+
+                        // Normalize DB level names to Frontend codes
+                        if (levelRaw === 'Lycée') level = 'LYCEE';
+                        else if (levelRaw === 'Collège') level = 'COLLEGE';
+                        else if (levelRaw === 'Primaire') level = 'PRIMAIRE';
+
                         if (!newSubjects[level]) {
                             newSubjects[level] = [];
                         }

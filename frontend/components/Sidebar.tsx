@@ -38,12 +38,12 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
     if (token) {
       try {
         const payload = JSON.parse(atob(token.split('.')[1]));
-        if (payload.name) setAdminName(payload.name);
+        if (payload.name) setAdminName(`${payload.name} ${payload.surname || ''}`.trim());
       } catch (error) {
         console.error('Failed to parse token:', error);
       }
     }
-  }, []);
+  }, [currentPath]);
 
   const toggleMenu = (menu: string) => {
     setExpandedMenus(prev =>

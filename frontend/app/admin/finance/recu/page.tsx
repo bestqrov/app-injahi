@@ -45,11 +45,15 @@ export default function RecuPage() {
     const [editingReceipt, setEditingReceipt] = useState<Receipt | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [viewingReceipt, setViewingReceipt] = useState<Receipt | null>(null);
+    const [allStudents, setAllStudents] = useState<any[]>([]);
+    const [isLoadingStudents, setIsLoadingStudents] = useState(false);
+    const [studentSearchSubTerm, setStudentSearchSubTerm] = useState('');
+    const [showStudentDropdown, setShowStudentDropdown] = useState(false);
 
     const initialFormState = {
         date: new Date().toISOString().substring(0, 10),
         time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-        receiptNumber: `RCPT-${new Date().getFullYear()}-${String(receipts.length + 1).padStart(3, '0')}`,
+        receiptNumber: '', // Will be calculated on mount or change
         issuedTo: '',
         phoneNumber: '',
         items: [{ description: '', amount: 0 }],
@@ -72,7 +76,22 @@ export default function RecuPage() {
     useEffect(() => {
         loadReceipts();
         loadSchoolProfile();
+        loadStudents();
     }, []);
+
+    const loadStudents = async () => {
+        setIsLoadingStudents(true);
+        try {
+            const response = await api.get('/students');
+            if (response.data.success) {
+                setAllStudents(response.data.data);
+            }
+        } catch (error) {
+            console.error('Error loading students:', error);
+        } finally {
+            setIsLoadingStudents(false);
+        }
+    };
 
     const loadSchoolProfile = () => {
         // Load from localStorage (primary source)
@@ -107,6 +126,27 @@ export default function RecuPage() {
     const saveReceipts = (updatedReceipts: Receipt[]) => {
         localStorage.setItem('receipts', JSON.stringify(updatedReceipts));
         setReceipts(updatedReceipts);
+    };
+
+    const generateReceiptNumber = (type: 'Soutien' | 'Formation' | 'Other') => {
+        let prefix = 'recu';
+        if (type === 'Soutien') prefix = 'injahiSS';
+        else if (type === 'Formation') prefix = 'injahiFP';
+
+        // Filter receipts of the same type (only checking matching prefix to be safe)
+        const relevantReceipts = receipts.filter(r => r.receiptNumber.startsWith(prefix));
+
+        let maxNum = 0;
+        relevantReceipts.forEach(r => {
+            const parts = r.receiptNumber.split(' ');
+            if (parts.length === 2) {
+                const num = parseInt(parts[1]);
+                if (!isNaN(num) && num > maxNum) maxNum = num;
+            }
+        });
+
+        // Format: Prefix + Space + 3 digits (e.g., injahiSS 001)
+        return `${prefix} ${String(maxNum + 1).padStart(3, '0')}`;
     };
 
     const handleFormSubmit = (e: React.FormEvent) => {
@@ -263,6 +303,28 @@ export default function RecuPage() {
         setFormData(prev => ({ ...prev, items: newItems }));
     };
 
+    const filteredStudents = useMemo(() => {
+        let students = allStudents;
+
+        // Filter by type
+        if (formData.receiptType === 'Soutien') {
+            students = students.filter(s => s.inscriptions?.some((i: any) => i.type === 'SOUTIEN'));
+        } else if (formData.receiptType === 'Formation') {
+            students = students.filter(s => s.inscriptions?.some((i: any) => i.type === 'FORMATION'));
+        }
+
+        // Filter by search term
+        if (studentSearchSubTerm) {
+            const term = studentSearchSubTerm.toLowerCase();
+            students = students.filter(s =>
+                s.name.toLowerCase().includes(term) ||
+                s.surname.toLowerCase().includes(term)
+            );
+        }
+
+        return students;
+    }, [allStudents, formData.receiptType, studentSearchSubTerm]);
+
     const filteredReceipts = useMemo(() => {
         return receipts.filter(r =>
             r.issuedTo.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -274,7 +336,15 @@ export default function RecuPage() {
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <h1 className="text-3xl font-bold text-gray-800">Reçus</h1>
-                <Button onClick={() => setView('form')} className="w-full sm:w-auto flex items-center gap-2">
+                <Button onClick={() => {
+                    const defaultType = 'Soutien';
+                    setFormData({
+                        ...initialFormState,
+                        receiptType: defaultType,
+                        receiptNumber: generateReceiptNumber(defaultType)
+                    });
+                    setView('form');
+                }} className="w-full sm:w-auto flex items-center gap-2">
                     <PlusCircle size={18} /> Nouveau Reçu
                 </Button>
             </div>
@@ -404,19 +474,131 @@ export default function RecuPage() {
                 </div>
 
                 <div className="p-6 space-y-8">
+                    {/* Receipt Type */}
+                    <div className="border-2 border-green-200 rounded-lg p-6">
+                        <h3 className="font-bold text-lg text-green-600 mb-4">Type de Reçu</h3>
+                        <div className="grid grid-cols-3 gap-4">
+                            {[
+                                { value: 'Soutien', label: 'Soutien', icon: <GraduationCap size={24} /> },
+                                { value: 'Formation', label: 'Formation Pro', icon: <FileText size={24} /> },
+                                { value: 'Other', label: 'Autre', icon: <CheckCircle size={24} /> },
+                            ].map(type => (
+                                <label
+                                    key={type.value}
+                                    className={`flex flex-col items-center justify-center gap-2 p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.receiptType === type.value
+                                        ? 'border-green-500 bg-green-50 text-green-600'
+                                        : 'border-gray-200 hover:border-green-300'
+                                        }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="receiptType"
+                                        value={type.value}
+                                        checked={formData.receiptType === type.value}
+                                        onChange={e => {
+                                            const newType = e.target.value as any;
+                                            const nextNumber = generateReceiptNumber(newType);
+                                            setFormData({
+                                                ...formData,
+                                                receiptType: newType,
+                                                receiptNumber: nextNumber, // Auto-update number
+                                                items: [{ description: '', amount: 0 }],
+                                                amountPaid: ''
+                                            });
+                                        }}
+                                        className="sr-only"
+                                    />
+                                    {type.icon}
+                                    <span className="font-semibold text-sm">{type.label}</span>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+
                     {/* General Information */}
                     <div className="border-2 border-indigo-200 rounded-lg p-6">
                         <h3 className="font-bold text-lg text-indigo-600 mb-4">Informations Générales</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div>
+                            <div className="relative">
                                 <label className="block text-sm font-medium text-gray-700 mb-2">Client *</label>
-                                <input
-                                    type="text"
-                                    value={formData.issuedTo}
-                                    onChange={e => setFormData({ ...formData, issuedTo: e.target.value })}
-                                    className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200"
-                                    required
-                                />
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        value={formData.issuedTo || studentSearchSubTerm}
+                                        onChange={e => {
+                                            setStudentSearchSubTerm(e.target.value);
+                                            setFormData({ ...formData, issuedTo: e.target.value });
+                                            setShowStudentDropdown(true);
+                                        }}
+                                        onFocus={() => setShowStudentDropdown(true)}
+                                        placeholder="Rechercher un étudiant..."
+                                        className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200"
+                                        required
+                                    />
+                                    {showStudentDropdown && filteredStudents.length > 0 && (
+                                        <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                                            {filteredStudents.map(student => (
+                                                <div
+                                                    key={student.id}
+                                                    className="px-4 py-3 hover:bg-green-50 cursor-pointer border-b last:border-0 transition-colors"
+                                                    onClick={() => {
+                                                        const name = `${student.name} ${student.surname}`;
+                                                        const phone = student.phone || student.parentPhone || '';
+
+                                                        let newItems = [{ description: '', amount: 0 }];
+                                                        if (formData.receiptType === 'Formation') {
+                                                            const formationsInscriptions = student.inscriptions?.filter((i: any) => i.type === 'FORMATION');
+                                                            if (formationsInscriptions && formationsInscriptions.length > 0) {
+                                                                newItems = formationsInscriptions.map((i: any) => ({
+                                                                    description: `Formation: ${i.category || 'N/A'}`,
+                                                                    amount: i.amount || 0
+                                                                }));
+                                                            }
+                                                        } else if (formData.receiptType === 'Soutien') {
+                                                            const soutienInscriptions = student.inscriptions?.filter((i: any) => i.type === 'SOUTIEN');
+                                                            if (soutienInscriptions && soutienInscriptions.length > 0) {
+                                                                newItems = soutienInscriptions.map((i: any) => ({
+                                                                    description: `Soutien: ${i.category || 'N/A'}`,
+                                                                    amount: i.amount || 0
+                                                                }));
+                                                            }
+                                                        }
+
+                                                        const total = newItems.reduce((acc, item) => acc + item.amount, 0);
+
+                                                        setFormData({
+                                                            ...formData,
+                                                            issuedTo: name,
+                                                            phoneNumber: phone,
+                                                            items: newItems,
+                                                            amountPaid: total > 0 ? String(total) : ''
+                                                        });
+                                                        setStudentSearchSubTerm('');
+                                                        setShowStudentDropdown(false);
+                                                    }}
+                                                >
+                                                    <div className="font-bold text-gray-800">{student.name} {student.surname}</div>
+                                                    <div className="text-xs text-gray-500 flex items-center gap-2 mt-1">
+                                                        <Phone size={12} /> {student.phone || student.parentPhone || 'Pas de téléphone'}
+                                                        <span className="mx-1">•</span>
+                                                        <GraduationCap size={12} /> {student.schoolLevel || 'N/A'}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {showStudentDropdown && studentSearchSubTerm && filteredStudents.length === 0 && (
+                                        <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-xl p-4 text-center text-gray-500 text-sm">
+                                            Aucun étudiant trouvé pour ce type
+                                        </div>
+                                    )}
+                                </div>
+                                {showStudentDropdown && (
+                                    <div
+                                        className="fixed inset-0 z-0"
+                                        onClick={() => setShowStudentDropdown(false)}
+                                    />
+                                )}
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">Téléphone</label>
@@ -465,7 +647,7 @@ export default function RecuPage() {
                         <div className="grid grid-cols-3 gap-4">
                             {[
                                 { value: 'Soutien', label: 'Soutien', icon: <GraduationCap size={24} /> },
-                                { value: 'Formation', label: 'Formation', icon: <FileText size={24} /> },
+                                { value: 'Formation', label: 'Formation Pro', icon: <FileText size={24} /> },
                                 { value: 'Other', label: 'Autre', icon: <CheckCircle size={24} /> },
                             ].map(type => (
                                 <label
@@ -480,7 +662,17 @@ export default function RecuPage() {
                                         name="receiptType"
                                         value={type.value}
                                         checked={formData.receiptType === type.value}
-                                        onChange={e => setFormData({ ...formData, receiptType: e.target.value as any })}
+                                        onChange={e => {
+                                            const newType = e.target.value as any;
+                                            const nextNumber = generateReceiptNumber(newType);
+                                            setFormData({
+                                                ...formData,
+                                                receiptType: newType,
+                                                receiptNumber: nextNumber, // Auto-update number
+                                                items: [{ description: '', amount: 0 }],
+                                                amountPaid: ''
+                                            });
+                                        }}
                                         className="sr-only"
                                     />
                                     {type.icon}

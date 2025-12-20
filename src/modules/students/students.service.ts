@@ -104,6 +104,9 @@ export const createStudent = async (data: CreateStudentData & { inscriptionFee?:
 
 export const getAllStudents = async () => {
     const students = await prisma.student.findMany({
+        include: {
+            inscriptions: true,
+        },
         orderBy: {
             createdAt: 'desc',
         },

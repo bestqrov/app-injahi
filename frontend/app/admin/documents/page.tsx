@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Search, FileText, Printer } from 'lucide-react';
+import { Search, FileText, Printer, GraduationCap, MapPin, Phone, Mail } from 'lucide-react';
 import axios from 'axios';
+import { useSchoolProfile } from '@/hooks/useSchoolProfile';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
 
@@ -26,10 +27,12 @@ interface Student {
 }
 
 export default function DocumentsPage() {
+    const { profile } = useSchoolProfile();
     const [students, setStudents] = useState<Student[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+    const [activeFilter, setActiveFilter] = useState<'SOUTIEN' | 'FORMATION'>('SOUTIEN');
 
     useEffect(() => {
         fetchSoutienStudents();
@@ -50,10 +53,12 @@ export default function DocumentsPage() {
         }
     };
 
-    const filteredStudents = students.filter(student =>
-        `${student.name} ${student.surname}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        student.cin?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredStudents = students.filter(student => {
+        const matchesSearch = `${student.name} ${student.surname}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            student.cin?.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesType = student.inscriptions?.some(ins => ins.type === activeFilter);
+        return matchesSearch && matchesType;
+    });
 
     const handlePrint = () => {
         window.print();
@@ -141,13 +146,29 @@ export default function DocumentsPage() {
 
             {!selectedStudent ? (
                 <>
+                    {/* Filter Tabs */}
+                    <div className="flex gap-4 bg-white p-2 rounded-2xl shadow-sm border border-gray-200">
+                        <button
+                            onClick={() => setActiveFilter('SOUTIEN')}
+                            className={`flex-1 py-3 px-6 rounded-xl font-bold transition-all ${activeFilter === 'SOUTIEN' ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'text-gray-500 hover:bg-gray-50'}`}
+                        >
+                            Soutien Scolaire
+                        </button>
+                        <button
+                            onClick={() => setActiveFilter('FORMATION')}
+                            className={`flex-1 py-3 px-6 rounded-xl font-bold transition-all ${activeFilter === 'FORMATION' ? 'bg-purple-600 text-white shadow-lg shadow-purple-200' : 'text-gray-500 hover:bg-gray-50'}`}
+                        >
+                            Formation Pro
+                        </button>
+                    </div>
+
                     {/* Search */}
                     <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-200">
                         <div className="relative">
                             <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
                             <Input
                                 type="text"
-                                placeholder="Rechercher un élève par nom ou CIN..."
+                                placeholder={`Rechercher un élève de ${activeFilter === 'SOUTIEN' ? 'Soutien' : 'Formation'}...`}
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 className="pl-12"
@@ -157,7 +178,9 @@ export default function DocumentsPage() {
 
                     {/* Students List */}
                     <div className="bg-white rounded-2xl shadow-lg p-6 border border-gray-200">
-                        <h2 className="text-xl font-bold text-gray-800 mb-4">Élèves de Soutien Scolaire</h2>
+                        <h2 className="text-xl font-bold text-gray-800 mb-4">
+                            Élèves de {activeFilter === 'SOUTIEN' ? 'Soutien Scolaire' : 'Formation Professionnelle'}
+                        </h2>
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             {filteredStudents.map((student) => (
                                 <div
@@ -188,177 +211,244 @@ export default function DocumentsPage() {
                             >
                                 ← Retour
                             </Button>
-                            <Button
-                                onClick={handlePrint}
-                                className="flex items-center gap-2"
-                            >
-                                <Printer size={20} />
-                                Imprimer
-                            </Button>
                         </div>
 
                         {/* Registration Form */}
-                        <div className="p-8 print:p-12">
+                        <div className="p-8 print:p-0">
                             <div className="max-w-4xl mx-auto">
-                                {/* Header */}
-                                <div className="text-center mb-8">
-                                    <p className="text-sm">A Ouarzazate Le: {new Date().toLocaleDateString('fr-FR')}</p>
-                                    <h1 className="text-2xl font-bold mt-4">ROYAUME DU MAROC</h1>
-                                    <p className="text-lg font-semibold mt-2">MINISTERE D'EDUCATION NATIONALE</p>
-                                    <h2 className="text-xl font-bold mt-8 mb-6">FICHE DE RENSEIGNEMENTS INDIVIDUEL</h2>
-                                </div>
-
-                                {/* Personal Information */}
-                                <div className="space-y-4 mb-8">
-                                    <div className="grid grid-cols-2 gap-4">
+                                {/* Branded Header */}
+                                <div className={`p-8 rounded-t-2xl mb-8 flex items-center justify-between border-b-4 ${activeFilter === 'SOUTIEN' ? 'bg-blue-600 border-blue-800' : 'bg-purple-600 border-purple-800'} text-white print:bg-white print:text-black print:border-black print:p-6 print:rounded-none`}>
+                                    <div className="flex items-center gap-6">
+                                        {profile?.logo ? (
+                                            <div className="w-20 h-20 bg-white rounded-2xl p-2 shadow-lg print:shadow-none print:border print:border-gray-200">
+                                                <img src={profile.logo} alt="Logo" className="w-full h-full object-contain" />
+                                            </div>
+                                        ) : (
+                                            <div className="w-20 h-20 bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-sm print:border print:border-gray-200">
+                                                <GraduationCap size={40} className="text-white print:text-black" />
+                                            </div>
+                                        )}
                                         <div>
-                                            <span className="font-semibold">NOM:</span>
-                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">
-                                                {selectedStudent.surname}
-                                            </span>
-                                        </div>
-                                        <div>
-                                            <span className="font-semibold">PRÉNOM:</span>
-                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">
-                                                {selectedStudent.name}
-                                            </span>
+                                            <h1 className="text-3xl font-black uppercase tracking-tight">{profile?.schoolName || 'Institut Injahi'}</h1>
+                                            <div className="flex flex-col gap-1 mt-2 text-sm text-white/80 print:text-gray-600">
+                                                {profile?.address && (
+                                                    <div className="flex items-center gap-2">
+                                                        <MapPin size={14} />
+                                                        <span>{profile.address}</span>
+                                                    </div>
+                                                )}
+                                                <div className="flex items-center gap-4">
+                                                    {profile?.phone && (
+                                                        <div className="flex items-center gap-2">
+                                                            <Phone size={14} />
+                                                            <span>{profile.phone}</span>
+                                                        </div>
+                                                    )}
+                                                    {profile?.email && (
+                                                        <div className="flex items-center gap-2">
+                                                            <Mail size={14} />
+                                                            <span>{profile.email}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
-
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div>
-                                            <span className="font-semibold">Date de naissance:</span>
-                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[150px]">
-                                                {selectedStudent.birthDate ? new Date(selectedStudent.birthDate).toLocaleDateString('fr-FR') : ''}
-                                            </span>
-                                        </div>
-                                        <div>
-                                            <span className="font-semibold">Lieu de naissance:</span>
-                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[150px]">
-                                                {selectedStudent.birthPlace || ''}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <span className="font-semibold">Fille ou fils de:</span>
-                                        <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[250px]">
-                                            {selectedStudent.fatherName || ''}
-                                        </span>
-                                        <span className="ml-4 font-semibold">Et de:</span>
-                                        <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[250px]">
-                                            {selectedStudent.motherName || ''}
-                                        </span>
-                                    </div>
-
-                                    <div>
-                                        <span className="font-semibold">Numéro du CIN:</span>
-                                        <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[300px]">
-                                            {selectedStudent.cin || ''}
-                                        </span>
-                                    </div>
-
-                                    <div>
-                                        <span className="font-semibold">Adresse des parents:</span>
-                                        <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[400px]">
-                                            {selectedStudent.address || ''}
-                                        </span>
-                                    </div>
-
-                                    <div>
-                                        <span className="font-semibold">Numéro de téléphone:</span>
-                                        <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[300px]">
-                                            {selectedStudent.phone || ''}
-                                        </span>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div>
-                                            <span className="font-semibold">Niveau scolaire:</span>
-                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[150px]">
-                                                {selectedStudent.schoolLevel || ''}
-                                            </span>
-                                        </div>
-                                        <div>
-                                            <span className="font-semibold">Nom de l'École:</span>
-                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">
-                                                {selectedStudent.currentSchool || ''}
-                                            </span>
-                                        </div>
+                                    <div className="text-right hidden sm:block print:block">
+                                        <p className="text-xs font-bold uppercase tracking-widest text-white/60 print:text-gray-500">Document Officiel</p>
+                                        <p className="text-lg font-bold mt-1">N° {new Date().getFullYear()}/DOC</p>
                                     </div>
                                 </div>
 
-                                {/* Subjects Table */}
-                                <div className="mb-8">
-                                    <h3 className="font-bold mb-4">Les Cours de Soutien</h3>
-                                    <table className="w-full border-collapse border border-gray-400">
-                                        <thead>
-                                            <tr>
-                                                <th className="border border-gray-400 p-2">Matières</th>
-                                                <th className="border border-gray-400 p-2">OUI</th>
-                                                <th className="border border-gray-400 p-2">NON</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr>
-                                                <td className="border border-gray-400 p-2 font-semibold" colSpan={3}>Les Matières scientifiques</td>
-                                            </tr>
-                                            {['Maths', 'Physique et Chimique', 'S.V.T'].map((subject) => (
-                                                <tr key={subject}>
-                                                    <td className="border border-gray-400 p-2 pl-8">-{subject}</td>
-                                                    <td className="border border-gray-400 p-2 text-center">
-                                                        {checkSubject(selectedStudent, subject) ? '✓' : ''}
-                                                    </td>
-                                                    <td className="border border-gray-400 p-2 text-center">
-                                                        {!checkSubject(selectedStudent, subject) ? '✓' : ''}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            <tr>
-                                                <td className="border border-gray-400 p-2 font-semibold" colSpan={3}>Les langues</td>
-                                            </tr>
-                                            {['Français', 'Anglais', 'Allemande', 'Espagnole'].map((subject) => (
-                                                <tr key={subject}>
-                                                    <td className="border border-gray-400 p-2 pl-8">-{subject}</td>
-                                                    <td className="border border-gray-400 p-2 text-center">
-                                                        {checkSubject(selectedStudent, subject) ? '✓' : ''}
-                                                    </td>
-                                                    <td className="border border-gray-400 p-2 text-center">
-                                                        {!checkSubject(selectedStudent, subject) ? '✓' : ''}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-
-                                {/* Inscription Info */}
-                                {selectedStudent.inscriptions.length > 0 && (
-                                    <div className="mb-8">
-                                        <table className="w-full border-collapse border border-gray-400">
-                                            <thead>
-                                                <tr>
-                                                    <th className="border border-gray-400 p-2">Date d'inscription</th>
-                                                    <th className="border border-gray-400 p-2">Frais d'inscription (DH)</th>
-                                                    <th className="border border-gray-400 p-2">Montant payé (DH)</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr>
-                                                    <td className="border border-gray-400 p-2 text-center">
-                                                        {new Date(selectedStudent.inscriptions[0].date).toLocaleDateString('fr-FR')}
-                                                    </td>
-                                                    <td className="border border-gray-400 p-2 text-center">
-                                                        {selectedStudent.inscriptions[0].amount}
-                                                    </td>
-                                                    <td className="border border-gray-400 p-2 text-center">
-                                                        {selectedStudent.payments.reduce((sum, p) => sum + p.amount, 0)}
-                                                    </td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
+                                <div className="p-4 sm:p-0">
+                                    {/* Traditional Header */}
+                                    <div className="text-center mb-8">
+                                        <p className="text-sm">A Ouarzazate Le: {new Date().toLocaleDateString('fr-FR')}</p>
+                                        <h1 className="text-2xl font-bold mt-4">ROYAUME DU MAROC</h1>
+                                        <p className="text-lg font-semibold mt-2">MINISTERE D'EDUCATION NATIONALE</p>
+                                        <h2 className="text-xl font-bold mt-8 mb-6 uppercase border-b-2 border-dashed border-gray-400 inline-block pb-1">
+                                            {activeFilter === 'SOUTIEN' ? 'FICHE DE RENSEIGNEMENTS INDIVIDUEL' : 'ATTESTATION D\'INSCRIPTION'}
+                                        </h2>
                                     </div>
-                                )}
+
+                                    {/* Personal Information */}
+                                    <div className="space-y-4 mb-8">
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <span className="font-semibold">NOM:</span>
+                                                <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">
+                                                    {selectedStudent.surname}
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <span className="font-semibold">PRÉNOM:</span>
+                                                <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">
+                                                    {selectedStudent.name}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {activeFilter === 'SOUTIEN' && (
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div>
+                                                    <span className="font-semibold">Date de naissance:</span>
+                                                    <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[150px]">
+                                                        {selectedStudent.birthDate ? new Date(selectedStudent.birthDate).toLocaleDateString('fr-FR') : ''}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <span className="font-semibold">Lieu de naissance:</span>
+                                                    <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[150px]">
+                                                        {selectedStudent.birthPlace || ''}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {activeFilter === 'SOUTIEN' && (
+                                            <div>
+                                                <span className="font-semibold">Fille ou fils de:</span>
+                                                <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[250px]">
+                                                    {selectedStudent.fatherName || ''}
+                                                </span>
+                                                <span className="ml-4 font-semibold">Et de:</span>
+                                                <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[250px]">
+                                                    {selectedStudent.motherName || ''}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        <div>
+                                            <span className="font-semibold">Numéro du CIN:</span>
+                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[300px]">
+                                                {selectedStudent.cin || ''}
+                                            </span>
+                                        </div>
+
+                                        <div>
+                                            <span className="font-semibold">Adresse des parents:</span>
+                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[400px]">
+                                                {selectedStudent.address || ''}
+                                            </span>
+                                        </div>
+
+                                        <div>
+                                            <span className="font-semibold">Numéro de téléphone:</span>
+                                            <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[300px]">
+                                                {selectedStudent.phone || ''}
+                                            </span>
+                                        </div>
+
+                                        {activeFilter === 'SOUTIEN' && (
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div>
+                                                    <span className="font-semibold">Niveau scolaire:</span>
+                                                    <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[150px]">
+                                                        {selectedStudent.schoolLevel || ''}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <span className="font-semibold">Nom de l'École:</span>
+                                                    <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">
+                                                        {selectedStudent.currentSchool || ''}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {activeFilter === 'SOUTIEN' ? (
+                                        <div className="mb-8">
+                                            <h3 className="font-bold mb-4">Les Cours de Soutien</h3>
+                                            <table className="w-full border-collapse border border-gray-400">
+                                                <thead>
+                                                    <tr>
+                                                        <th className="border border-gray-400 p-2">Matières</th>
+                                                        <th className="border border-gray-400 p-2">OUI</th>
+                                                        <th className="border border-gray-400 p-2">NON</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr>
+                                                        <td className="border border-gray-400 p-2 font-semibold" colSpan={3}>Les Matières scientifiques</td>
+                                                    </tr>
+                                                    {['Maths', 'Physique et Chimique', 'S.V.T'].map((subject) => (
+                                                        <tr key={subject}>
+                                                            <td className="border border-gray-400 p-2 pl-8">-{subject}</td>
+                                                            <td className="border border-gray-400 p-2 text-center">
+                                                                {checkSubject(selectedStudent, subject) ? '✓' : ''}
+                                                            </td>
+                                                            <td className="border border-gray-400 p-2 text-center">
+                                                                {!checkSubject(selectedStudent, subject) ? '✓' : ''}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    <tr>
+                                                        <td className="border border-gray-400 p-2 font-semibold" colSpan={3}>Les langues</td>
+                                                    </tr>
+                                                    {['Français', 'Anglais', 'Allemande', 'Espagnole'].map((subject) => (
+                                                        <tr key={subject}>
+                                                            <td className="border border-gray-400 p-2 pl-8">-{subject}</td>
+                                                            <td className="border border-gray-400 p-2 text-center">
+                                                                {checkSubject(selectedStudent, subject) ? '✓' : ''}
+                                                            </td>
+                                                            <td className="border border-gray-400 p-2 text-center">
+                                                                {!checkSubject(selectedStudent, subject) ? '✓' : ''}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    ) : (
+                                        <div className="mb-8">
+                                            <h3 className="font-bold mb-4">Formation Professionnelle</h3>
+                                            <div className="border border-gray-400 p-6 rounded-lg">
+                                                <div className="space-y-4">
+                                                    {selectedStudent.inscriptions
+                                                        .filter(ins => ins.type === 'FORMATION')
+                                                        .map((ins, idx) => (
+                                                            <div key={idx} className="flex justify-between items-center border-b border-dotted border-gray-300 pb-2">
+                                                                <span className="font-bold text-lg">{ins.category || 'Formation'}</span>
+                                                                <span className="text-gray-600">Montant: {ins.amount} DH</span>
+                                                            </div>
+                                                        ))}
+                                                </div>
+                                                <div className="mt-8 pt-4 border-t border-gray-400">
+                                                    <p className="text-sm font-semibold italic">Ce document atteste de l'inscription de l'étudiant à la formation professionnelle susmentionnée.</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Inscription Info */}
+                                    {selectedStudent.inscriptions.length > 0 && (
+                                        <div className="mb-8">
+                                            <table className="w-full border-collapse border border-gray-400">
+                                                <thead>
+                                                    <tr>
+                                                        <th className="border border-gray-400 p-2">Date d'inscription</th>
+                                                        <th className="border border-gray-400 p-2">Frais d'inscription (DH)</th>
+                                                        <th className="border border-gray-400 p-2">Montant payé (DH)</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr>
+                                                        <td className="border border-gray-400 p-2 text-center">
+                                                            {new Date(selectedStudent.inscriptions[0].date).toLocaleDateString('fr-FR')}
+                                                        </td>
+                                                        <td className="border border-gray-400 p-2 text-center">
+                                                            {selectedStudent.inscriptions[0].amount}
+                                                        </td>
+                                                        <td className="border border-gray-400 p-2 text-center">
+                                                            {selectedStudent.payments.reduce((sum, p) => sum + p.amount, 0)}
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
@@ -376,12 +466,23 @@ export default function DocumentsPage() {
                                         <div>
                                             <span className="font-bold">Nom et Prénom:</span> {selectedStudent.name} {selectedStudent.surname}
                                         </div>
-                                        <div>
-                                            <span className="font-bold">Niveau:</span> {selectedStudent.schoolLevel}
-                                        </div>
+                                        {activeFilter === 'SOUTIEN' && (
+                                            <div>
+                                                <span className="font-bold">Niveau:</span> {selectedStudent.schoolLevel}
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="mt-2">
-                                        <span className="font-bold">Matières:</span> {getStudentSubjects(selectedStudent)}
+                                        <span className="font-bold">
+                                            {activeFilter === 'SOUTIEN' ? 'Matières:' : 'Formations:'}
+                                        </span>{' '}
+                                        {activeFilter === 'SOUTIEN'
+                                            ? getStudentSubjects(selectedStudent)
+                                            : selectedStudent.inscriptions
+                                                .filter(i => i.type === 'FORMATION')
+                                                .map(i => i.category)
+                                                .join(', ')
+                                        }
                                     </div>
                                 </div>
 
@@ -399,22 +500,32 @@ export default function DocumentsPage() {
                                         <tbody>
                                             <tr>
                                                 <td className="border border-black p-4 text-center h-24 align-middle">
-                                                    {selectedStudent.inscriptions.length > 0
-                                                        ? new Date(selectedStudent.inscriptions[0].date).toLocaleDateString('fr-FR')
+                                                    {selectedStudent.inscriptions.filter(i => i.type === activeFilter).length > 0
+                                                        ? new Date(selectedStudent.inscriptions.filter(i => i.type === activeFilter)[0].date).toLocaleDateString('fr-FR')
                                                         : '....................'}
                                                 </td>
                                                 <td className="border border-black p-4 text-center h-24 align-middle">
-                                                    {selectedStudent.inscriptions.length > 0
-                                                        ? selectedStudent.inscriptions[0].amount
+                                                    {selectedStudent.inscriptions.filter(i => i.type === activeFilter).length > 0
+                                                        ? selectedStudent.inscriptions.filter(i => i.type === activeFilter)[0].amount
                                                         : '....................'}
                                                 </td>
                                                 <td className="border border-black p-4 text-center h-24 align-middle">
                                                     {selectedStudent.payments.reduce((sum, p) => sum + p.amount, 0) || '....................'}
                                                 </td>
                                                 <td className="border border-black p-4 h-24 align-bottom">
-                                                    <div className="border-b border-dotted border-black mb-2"></div>
-                                                    <div className="border-b border-dotted border-black mb-2"></div>
-                                                    <div className="border-b border-dotted border-black"></div>
+                                                    {activeFilter === 'FORMATION' ? (
+                                                        <div className="flex flex-col h-full justify-center text-center">
+                                                            <span className="font-semibold text-lg">
+                                                                {selectedStudent.inscriptions.find(i => i.type === 'FORMATION')?.category}
+                                                            </span>
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            <div className="border-b border-dotted border-black mb-2"></div>
+                                                            <div className="border-b border-dotted border-black mb-2"></div>
+                                                            <div className="border-b border-dotted border-black"></div>
+                                                        </>
+                                                    )}
                                                 </td>
                                             </tr>
                                         </tbody>

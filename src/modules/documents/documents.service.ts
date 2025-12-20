@@ -1,16 +1,12 @@
 import prisma from '../../config/database';
 
-export const getSoutienStudents = async () => {
+export const getStudentsForDocuments = async () => {
     const students = await prisma.student.findMany({
         include: {
             inscriptions: {
-                where: {
-                    type: 'SOUTIEN'
-                },
                 orderBy: {
                     date: 'desc'
-                },
-                take: 1
+                }
             },
             payments: {
                 orderBy: {
@@ -31,9 +27,6 @@ export const getStudentDocument = async (studentId: string) => {
         where: { id: studentId },
         include: {
             inscriptions: {
-                where: {
-                    type: 'SOUTIEN'
-                },
                 orderBy: {
                     date: 'desc'
                 }

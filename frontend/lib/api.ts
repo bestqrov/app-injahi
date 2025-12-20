@@ -21,16 +21,6 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
-// DEV MODE: Disable 401 redirect to login
-api.interceptors.response.use(
-    (res) => res,
-    async (err) => {
-        // Just return the error without redirecting
-        return Promise.reject(err);
-    }
-);
-
-/* ORIGINAL CODE - COMMENTED OUT FOR DEV MODE
 api.interceptors.response.use(
     (res) => res,
     async (err) => {
@@ -73,6 +63,5 @@ api.interceptors.response.use(
         return Promise.reject(err);
     }
 );
-*/
 
 export default api;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { Sun, Moon, Cloud, Bell, Search, Menu, Timer, Sparkles } from 'lucide-react';
 import axios from 'axios';
 
@@ -8,8 +9,10 @@ export default function TopBar() {
     const [theme, setTheme] = useState<'light' | 'dark'>('light');
     const [prayerTimes, setPrayerTimes] = useState<any>(null);
     const [nextPrayer, setNextPrayer] = useState<any>(null);
-    const [adminName, setAdminName] = useState('Abdelhadi');
+    const [adminName, setAdminName] = useState('');
     const [adminRole, setAdminRole] = useState('Administrateur');
+
+    const pathname = usePathname();
 
     // Load theme and user info from localStorage
     useEffect(() => {
@@ -20,20 +23,24 @@ export default function TopBar() {
         }
 
         // Load user info from token
-        const token = localStorage.getItem('token');
-        if (token) {
-            try {
-                const payload = JSON.parse(atob(token.split('.')[1]));
-                if (payload.name) {
-                    setAdminName(payload.name);
+        const checkAuth = () => {
+            const token = localStorage.getItem('token');
+            if (token) {
+                try {
+                    const payload = JSON.parse(atob(token.split('.')[1]));
+                    if (payload.name) {
+                        setAdminName(`${payload.name} ${payload.surname || ''}`.trim());
+                    }
+                    if (payload.role) {
+                        setAdminRole(payload.role === 'ADMIN' ? 'Administrateur' : 'Secrétaire');
+                    }
+                } catch (error) {
+                    console.error('Failed to parse token:', error);
                 }
-                if (payload.role) {
-                    setAdminRole(payload.role === 'ADMIN' ? 'Administrateur' : 'Secrétaire');
-                }
-            } catch (error) {
-                console.error('Failed to parse token:', error);
             }
-        }
+        };
+
+        checkAuth();
 
         // Fetch Athan Times
         const fetchAthan = async (lat: number, lon: number) => {
@@ -84,7 +91,7 @@ export default function TopBar() {
         } else {
             getFallbackLocation();
         }
-    }, []);
+    }, [pathname]);
 
     const toggleTheme = () => {
         const newTheme = theme === 'light' ? 'dark' : 'light';
@@ -154,8 +161,8 @@ export default function TopBar() {
                     <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-purple-600 p-0.5 cursor-pointer">
                         <div className="w-full h-full rounded-full bg-white dark:bg-gray-800 p-0.5">
                             <img
-                                src="https://ui-avatars.com/api/?name=Admin+User&background=random"
-                                alt="Admin"
+                                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(adminName || 'User')}&background=random`}
+                                alt={adminName}
                                 className="w-full h-full rounded-full object-cover"
                             />
                         </div>

@@ -31,11 +31,13 @@ async function main() {
 
     const secretary = await prisma.user.upsert({
         where: { email: 'secretary@injahi.com' },
-        update: {},
+        update: {
+            name: 'Souad Injah',
+        },
         create: {
             email: 'secretary@injahi.com',
             password: hashedPassword,
-            name: 'Secrétaire INJAHI',
+            name: 'Souad Injah',
             role: 'SECRETARY',
         },
     });

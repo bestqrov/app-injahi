@@ -15,16 +15,6 @@ export const authMiddleware = (
     res: Response,
     next: NextFunction
 ): void => {
-    // DEV MODE: Bypass authentication and inject mock admin user
-    req.user = {
-        id: 'mock-admin-id',
-        email: 'admin@school.com',
-        role: 'ADMIN'
-    };
-    next();
-    return;
-
-    /* ORIGINAL CODE - COMMENTED OUT FOR DEV MODE
     try {
         const authHeader = req.headers.authorization;
 
@@ -42,5 +32,4 @@ export const authMiddleware = (
     } catch (error) {
         sendError(res, 'Invalid token', 'Authentication failed', 401);
     }
-    */
 };
