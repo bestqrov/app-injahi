@@ -11,8 +11,13 @@ export const env = {
 };
 
 // Validate required environment variables
-if (!env.DATABASE_URL) {
-    throw new Error('DATABASE_URL is required in environment variables');
+const skipDbCheck = process.env.SKIP_DB_CHECK === 'true';
+
+if (!env.DATABASE_URL && !skipDbCheck) {
+    console.error('\n❌ ERROR: DATABASE_URL is missing!');
+    console.error('Please set DATABASE_URL in your environment variables.');
+    console.error('Example: DATABASE_URL="postgresql://user:password@localhost:5432/school_management"\n');
+    throw new Error('DATABASE_URL is required in environment variables. If you want to skip this check (e.g. during build), set SKIP_DB_CHECK=true');
 }
 
 if (!env.JWT_SECRET || env.JWT_SECRET === 'your-secret-key') {
