@@ -11,10 +11,10 @@ interface RequireAuthProps {
 
 export function RequireAuth({ children }: RequireAuthProps) {
     const router = useRouter();
-    const { isAuthenticated, isLoading, initialize } = useAuth();
+    const { isAuthenticated, isLoading, getMe } = useAuth();
 
     useEffect(() => {
-        initialize();
+        getMe();
     }, []);
 
     useEffect(() => {

@@ -2,23 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import SecretaryAnalytics from '@/components/dashboard/SecretaryAnalytics';
+import useAuthStore from '@/store/useAuthStore';
 
 export default function SecretaryDashboard() {
+    const user = useAuthStore(state => state.user);
     const [name, setName] = useState('Secrétaire');
 
     useEffect(() => {
-        const token = localStorage.getItem('token');
-        if (token) {
-            try {
-                const payload = JSON.parse(atob(token.split('.')[1]));
-                if (payload.name) {
-                    setName(`${payload.name} ${payload.surname || ''}`.trim());
-                }
-            } catch (error) {
-                console.error('Failed to parse token:', error);
-            }
+        if (user) {
+            setName(`${user.name} ${user.surname || ''}`.trim());
         }
-    }, []);
+    }, [user]);
 
     return (
         <div className="p-6">

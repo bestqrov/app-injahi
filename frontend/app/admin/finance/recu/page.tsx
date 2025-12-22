@@ -49,6 +49,8 @@ export default function RecuPage() {
     const [isLoadingStudents, setIsLoadingStudents] = useState(false);
     const [studentSearchSubTerm, setStudentSearchSubTerm] = useState('');
     const [showStudentDropdown, setShowStudentDropdown] = useState(false);
+    const [filterDate, setFilterDate] = useState('');
+    const [filterMonth, setFilterMonth] = useState('');
 
     const initialFormState = {
         date: new Date().toISOString().substring(0, 10),
@@ -58,8 +60,8 @@ export default function RecuPage() {
         phoneNumber: '',
         items: [{ description: '', amount: 0 }],
         amountPaid: '',
-        paymentMethod: 'Cash' as const,
-        receiptType: 'Soutien' as const,
+        paymentMethod: 'Cash' as 'Cash' | 'Check',
+        receiptType: 'Soutien' as 'Soutien' | 'Formation' | 'Other',
         checkNumber: '',
         notes: '',
     };
@@ -113,19 +115,44 @@ export default function RecuPage() {
 
     const loadReceipts = async () => {
         try {
-            // For now, use localStorage. Later can be replaced with API call
-            const stored = localStorage.getItem('receipts');
-            if (stored) {
-                setReceipts(JSON.parse(stored));
+            const response = await api.get('/inscriptions');
+            if (response.data.success) {
+                const apiInscriptions = response.data.data;
+                const mappedReceipts: Receipt[] = apiInscriptions.map((ins: any) => ({
+                    id: ins.id,
+                    date: ins.date.substring(0, 10),
+                    time: new Date(ins.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+                    receiptNumber: ins.type === 'SOUTIEN' ? `injahiSS ${String(ins.id).slice(-3)}` : `injahiFP ${String(ins.id).slice(-3)}`,
+                    issuedTo: `${ins.student?.name || ''} ${ins.student?.surname || ''}`.trim() || 'Inconnu',
+                    phoneNumber: ins.student?.phone || ins.student?.parentPhone || '',
+                    items: [{ description: ins.category, amount: ins.amount }],
+                    totalAmount: ins.amount,
+                    amountPaid: ins.amount,
+                    paymentMethod: 'Cash',
+                    receiptType: ins.type === 'SOUTIEN' ? 'Soutien' : ins.type === 'FORMATION' ? 'Formation' : 'Other',
+                    notes: ins.note || '',
+                }));
+                setReceipts(mappedReceipts);
+            } else {
+                // Fallback to localStorage if API fails or returns no success
+                const stored = localStorage.getItem('receipts');
+                if (stored) setReceipts(JSON.parse(stored));
             }
         } catch (error) {
             console.error('Error loading receipts:', error);
+            // Fallback
+            const stored = localStorage.getItem('receipts');
+            if (stored) setReceipts(JSON.parse(stored));
         }
     };
 
-    const saveReceipts = (updatedReceipts: Receipt[]) => {
+    const saveReceipts = async (updatedReceipts: Receipt[]) => {
+        // Since we are now primarily using the API for loading, 
+        // saveReceipts might want to call the API to create an inscription too.
+        // For simplicity in this step, we'll keep the localStorage fallback but focus on API data.
         localStorage.setItem('receipts', JSON.stringify(updatedReceipts));
-        setReceipts(updatedReceipts);
+        // Refresh from API to be sure
+        await loadReceipts();
     };
 
     const generateReceiptNumber = (type: 'Soutien' | 'Formation' | 'Other') => {
@@ -326,11 +353,113 @@ export default function RecuPage() {
     }, [allStudents, formData.receiptType, studentSearchSubTerm]);
 
     const filteredReceipts = useMemo(() => {
-        return receipts.filter(r =>
-            r.issuedTo.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            r.receiptNumber.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-    }, [receipts, searchTerm]);
+        return receipts.filter(r => {
+            const matchesSearch = r.issuedTo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                r.receiptNumber.toLowerCase().includes(searchTerm.toLowerCase());
+
+            const matchesDate = !filterDate || r.date === filterDate;
+            const matchesMonth = !filterMonth || r.date.startsWith(filterMonth);
+
+            return matchesSearch && matchesDate && matchesMonth;
+        });
+    }, [receipts, searchTerm, filterDate, filterMonth]);
+
+    const organizedReceipts = useMemo(() => {
+        const sorted = [...filteredReceipts].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+        return {
+            Soutien: sorted.filter(r => r.receiptType === 'Soutien'),
+            Formation: sorted.filter(r => r.receiptType === 'Formation'),
+            Other: sorted.filter(r => r.receiptType === 'Other')
+        };
+    }, [filteredReceipts]);
+
+    const renderReceiptCard = (receipt: Receipt) => (
+        <div key={receipt.id} className="bg-white rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 group">
+            <div className="p-5">
+                <div className="flex justify-between items-start mb-4">
+                    <div>
+                        <h3 className="font-bold text-lg text-green-600">{receipt.receiptNumber}</h3>
+                        <p className="text-sm text-gray-500 flex items-center gap-1 mt-1">
+                            <Calendar size={14} /> {new Date(receipt.date).toLocaleDateString('fr-FR')}
+                        </p>
+                    </div>
+                    <div className="text-right">
+                        <div className="font-bold text-xl text-gray-800">{receipt.totalAmount.toFixed(2)} DH</div>
+                        <span className={`px-2 py-0.5 text-xs font-semibold rounded-full mt-1 inline-block ${receipt.receiptType === 'Soutien'
+                            ? 'bg-blue-100 text-blue-800'
+                            : receipt.receiptType === 'Formation'
+                                ? 'bg-green-100 text-green-800'
+                                : 'bg-purple-100 text-purple-800'
+                            }`}>
+                            {receipt.receiptType}
+                        </span>
+                    </div>
+                </div>
+
+                <div className="pt-4 border-t border-gray-200 text-sm space-y-2">
+                    <p className="flex items-center gap-2 text-gray-700">
+                        <User size={14} /> <strong>Client:</strong> {receipt.issuedTo}
+                    </p>
+                    {receipt.phoneNumber && (
+                        <p className="flex items-center gap-2 text-gray-700">
+                            <Phone size={14} /> {receipt.phoneNumber}
+                        </p>
+                    )}
+                    <p className="flex items-center gap-2 text-gray-700">
+                        <CreditCard size={14} /> {receipt.paymentMethod}
+                    </p>
+                </div>
+            </div>
+
+            <div className="bg-gray-50 px-4 py-3 flex justify-end gap-2 transition-opacity opacity-0 group-hover:opacity-100">
+                <button
+                    onClick={() => setViewingReceipt(receipt)}
+                    className="p-2 text-green-600 hover:bg-green-100 rounded-full"
+                    title="Voir"
+                >
+                    <Eye size={18} />
+                </button>
+                <button
+                    onClick={() => handlePrint(receipt)}
+                    className="p-2 text-gray-600 hover:bg-gray-200 rounded-full"
+                    title="Imprimer"
+                >
+                    <Printer size={18} />
+                </button>
+                <button
+                    onClick={() => {
+                        setEditingReceipt(receipt);
+                        setFormData({
+                            date: receipt.date,
+                            time: receipt.time || new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+                            receiptNumber: receipt.receiptNumber,
+                            issuedTo: receipt.issuedTo,
+                            phoneNumber: receipt.phoneNumber || '',
+                            items: receipt.items,
+                            amountPaid: String(receipt.amountPaid),
+                            paymentMethod: receipt.paymentMethod,
+                            receiptType: receipt.receiptType,
+                            checkNumber: receipt.checkNumber || '',
+                            notes: receipt.notes || '',
+                        });
+                        setView('form');
+                    }}
+                    className="p-2 text-blue-600 hover:bg-blue-100 rounded-full"
+                    title="Modifier"
+                >
+                    <Edit size={18} />
+                </button>
+                <button
+                    onClick={() => handleDelete(receipt)}
+                    className="p-2 text-red-600 hover:bg-red-100 rounded-full"
+                    title="Supprimer"
+                >
+                    <Trash2 size={18} />
+                </button>
+            </div>
+        </div>
+    );
 
     const renderListView = () => (
         <div className="space-y-6">
@@ -349,112 +478,103 @@ export default function RecuPage() {
                 </Button>
             </div>
 
-            <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
-                <input
-                    type="text"
-                    placeholder="Rechercher par nom ou numéro..."
-                    value={searchTerm}
-                    onChange={e => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200"
-                />
+            <div className="flex flex-col md:flex-row gap-4">
+                <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
+                    <input
+                        type="text"
+                        placeholder="Rechercher par nom ou numéro..."
+                        value={searchTerm}
+                        onChange={e => setSearchTerm(e.target.value)}
+                        className="w-full pl-10 pr-4 py-2 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-all duration-300"
+                    />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <div className="relative">
+                        <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
+                        <input
+                            type="date"
+                            value={filterDate}
+                            onChange={e => { setFilterDate(e.target.value); setFilterMonth(''); }}
+                            className="pl-9 pr-3 py-2 border-2 border-gray-100 rounded-lg text-sm focus:border-blue-400 focus:outline-none transition-all"
+                        />
+                    </div>
+                    <div className="relative">
+                        <input
+                            type="month"
+                            value={filterMonth}
+                            onChange={e => { setFilterMonth(e.target.value); setFilterDate(''); }}
+                            className="px-3 py-2 border-2 border-gray-100 rounded-lg text-sm focus:border-blue-400 focus:outline-none transition-all"
+                        />
+                    </div>
+                    {(searchTerm || filterDate || filterMonth) && (
+                        <button
+                            onClick={() => {
+                                setSearchTerm('');
+                                setFilterDate('');
+                                setFilterMonth('');
+                            }}
+                            className="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm font-medium transition-colors"
+                        >
+                            Reset
+                        </button>
+                    )}
+                </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredReceipts.map(receipt => (
-                    <div key={receipt.id} className="bg-white rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 group">
-                        <div className="p-5">
-                            <div className="flex justify-between items-start mb-4">
-                                <div>
-                                    <h3 className="font-bold text-lg text-green-600">{receipt.receiptNumber}</h3>
-                                    <p className="text-sm text-gray-500 flex items-center gap-1 mt-1">
-                                        <Calendar size={14} /> {new Date(receipt.date).toLocaleDateString('fr-FR')}
-                                    </p>
-                                </div>
-                                <div className="text-right">
-                                    <div className="font-bold text-xl text-gray-800">{receipt.totalAmount.toFixed(2)} DH</div>
-                                    <span className={`px-2 py-0.5 text-xs font-semibold rounded-full mt-1 inline-block ${receipt.receiptType === 'Soutien'
-                                        ? 'bg-blue-100 text-blue-800'
-                                        : receipt.receiptType === 'Formation'
-                                            ? 'bg-green-100 text-green-800'
-                                            : 'bg-purple-100 text-purple-800'
-                                        }`}>
-                                        {receipt.receiptType}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div className="pt-4 border-t border-gray-200 text-sm space-y-2">
-                                <p className="flex items-center gap-2 text-gray-700">
-                                    <User size={14} /> <strong>Client:</strong> {receipt.issuedTo}
-                                </p>
-                                {receipt.phoneNumber && (
-                                    <p className="flex items-center gap-2 text-gray-700">
-                                        <Phone size={14} /> {receipt.phoneNumber}
-                                    </p>
-                                )}
-                                <p className="flex items-center gap-2 text-gray-700">
-                                    <CreditCard size={14} /> {receipt.paymentMethod}
-                                </p>
-                            </div>
+            <div className="space-y-12">
+                {/* Soutien Section */}
+                {organizedReceipts.Soutien.length > 0 && (
+                    <div>
+                        <div className="flex items-center gap-2 mb-4 border-l-4 border-blue-500 pl-3">
+                            <h2 className="text-xl font-bold text-gray-800">Soutien Scolaire</h2>
+                            <span className="bg-blue-100 text-blue-800 text-xs font-medium px-2.5 py-0.5 rounded-full">
+                                {organizedReceipts.Soutien.length}
+                            </span>
                         </div>
-
-                        <div className="bg-gray-50 px-4 py-3 flex justify-end gap-2 transition-opacity opacity-0 group-hover:opacity-100">
-                            <button
-                                onClick={() => setViewingReceipt(receipt)}
-                                className="p-2 text-green-600 hover:bg-green-100 rounded-full"
-                                title="Voir"
-                            >
-                                <Eye size={18} />
-                            </button>
-                            <button
-                                onClick={() => handlePrint(receipt)}
-                                className="p-2 text-gray-600 hover:bg-gray-200 rounded-full"
-                                title="Imprimer"
-                            >
-                                <Printer size={18} />
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setEditingReceipt(receipt);
-                                    setFormData({
-                                        date: receipt.date,
-                                        time: receipt.time || new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-                                        receiptNumber: receipt.receiptNumber,
-                                        issuedTo: receipt.issuedTo,
-                                        phoneNumber: receipt.phoneNumber || '',
-                                        items: receipt.items,
-                                        amountPaid: String(receipt.amountPaid),
-                                        paymentMethod: receipt.paymentMethod,
-                                        receiptType: receipt.receiptType,
-                                        checkNumber: receipt.checkNumber || '',
-                                        notes: receipt.notes || '',
-                                    });
-                                    setView('form');
-                                }}
-                                className="p-2 text-blue-600 hover:bg-blue-100 rounded-full"
-                                title="Modifier"
-                            >
-                                <Edit size={18} />
-                            </button>
-                            <button
-                                onClick={() => handleDelete(receipt)}
-                                className="p-2 text-red-600 hover:bg-red-100 rounded-full"
-                                title="Supprimer"
-                            >
-                                <Trash2 size={18} />
-                            </button>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {organizedReceipts.Soutien.map(receipt => renderReceiptCard(receipt))}
                         </div>
                     </div>
-                ))}
-            </div>
+                )}
 
-            {filteredReceipts.length === 0 && (
-                <div className="text-center py-12">
-                    <FileText size={64} className="mx-auto text-gray-300 mb-4" />
-                    <p className="text-gray-500 text-lg">Aucun reçu trouvé</p>
-                </div>
-            )}
+                {/* Formation Pro Section */}
+                {organizedReceipts.Formation.length > 0 && (
+                    <div>
+                        <div className="flex items-center gap-2 mb-4 border-l-4 border-green-500 pl-3">
+                            <h2 className="text-xl font-bold text-gray-800">Formation Pro</h2>
+                            <span className="bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded-full">
+                                {organizedReceipts.Formation.length}
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {organizedReceipts.Formation.map(receipt => renderReceiptCard(receipt))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Other Section */}
+                {organizedReceipts.Other.length > 0 && (
+                    <div>
+                        <div className="flex items-center gap-2 mb-4 border-l-4 border-purple-500 pl-3">
+                            <h2 className="text-xl font-bold text-gray-800">Autres Reçus</h2>
+                            <span className="bg-purple-100 text-purple-800 text-xs font-medium px-2.5 py-0.5 rounded-full">
+                                {organizedReceipts.Other.length}
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {organizedReceipts.Other.map(receipt => renderReceiptCard(receipt))}
+                        </div>
+                    </div>
+                )}
+
+                {filteredReceipts.length === 0 && (
+                    <div className="text-center py-12">
+                        <FileText size={64} className="mx-auto text-gray-300 mb-4" />
+                        <p className="text-gray-500 text-lg">Aucun reçu trouvé</p>
+                    </div>
+                )}
+            </div>
         </div>
     );
 

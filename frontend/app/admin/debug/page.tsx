@@ -10,14 +10,14 @@ export default function DebugPage() {
     };
 
     const checkToken = () => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('accessToken');
         addLog(token ? `Token found (length: ${token.length})` : 'No token found');
     };
 
     const testCreateTransaction = async () => {
         try {
-            const token = localStorage.getItem('token');
-            const url = 'http://localhost:5000/transactions';
+            const token = localStorage.getItem('accessToken');
+            const url = 'http://localhost:3000/transactions';
             addLog(`Sending POST to ${url}`);
 
             const payload = {

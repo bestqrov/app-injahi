@@ -1,6 +1,6 @@
 import React from 'react';
 
-type Props = React.InputHTMLAttributes<HTMLInputElement> & { label?: string };
+type Props = React.InputHTMLAttributes<HTMLInputElement> & { label?: React.ReactNode };
 export default function Input({ label, ...props }: Props) {
     return (
         <div>

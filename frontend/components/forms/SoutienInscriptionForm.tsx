@@ -145,7 +145,7 @@ export default function SoutienInscriptionForm({ onSuccess, onSuccessRedirect }:
         return inscriptionFee + calculateSubjectsTotal();
     };
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         setFormData((prev) => ({ ...prev, [name]: value }));
     };

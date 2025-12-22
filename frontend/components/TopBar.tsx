@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Sun, Moon, Cloud, Bell, Search, Menu, Timer, Sparkles } from 'lucide-react';
 import axios from 'axios';
 import { useSchoolProfile } from '@/hooks/useSchoolProfile';
+import useAuthStore from '@/store/useAuthStore';
 
 export default function TopBar() {
     const { profile } = useSchoolProfile();
@@ -16,7 +17,9 @@ export default function TopBar() {
 
     const pathname = usePathname();
 
-    // Load theme and user info from localStorage
+    const user = useAuthStore(state => state.user);
+
+    // Load theme and user info
     useEffect(() => {
         const savedTheme = localStorage.getItem('app-theme') as 'light' | 'dark';
         if (savedTheme) {
@@ -24,27 +27,11 @@ export default function TopBar() {
             document.documentElement.classList.toggle('dark', savedTheme === 'dark');
         }
 
-        // Load user info from token
-        const checkAuth = () => {
-            const token = localStorage.getItem('token');
-            if (token) {
-                try {
-                    const payload = JSON.parse(atob(token.split('.')[1]));
-                    if (payload.name) {
-                        const name = `${payload.name} ${payload.surname || ''}`.trim();
-                        // Filter out specific name as requested
-                        setAdminName(name === 'Abdelhadi Tarabi' ? '' : name);
-                    }
-                    if (payload.role) {
-                        setAdminRole(payload.role === 'ADMIN' ? 'Administrateur' : 'Secrétaire');
-                    }
-                } catch (error) {
-                    console.error('Failed to parse token:', error);
-                }
-            }
-        };
-
-        checkAuth();
+        if (user) {
+            const name = `${user.name} ${user.surname || ''}`.trim();
+            setAdminName(name);
+            setAdminRole(user.role === 'ADMIN' ? 'Administrateur' : 'Secrétaire');
+        }
 
         // Fetch Athan Times
         const fetchAthan = async (lat: number, lon: number) => {
@@ -67,7 +54,7 @@ export default function TopBar() {
                 const upcoming = prayers.find(p => {
                     const [h, m] = p.time.split(':').map(Number);
                     return (h * 60 + m) > now;
-                }) || prayers[0]; // Default to Fajr (next day) if all passed
+                }) || prayers[0];
 
                 setNextPrayer(upcoming);
             } catch (error) {
@@ -95,7 +82,7 @@ export default function TopBar() {
         } else {
             getFallbackLocation();
         }
-    }, [pathname]);
+    }, [pathname, user]);
 
     const toggleTheme = () => {
         const newTheme = theme === 'light' ? 'dark' : 'light';

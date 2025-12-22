@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
-import axios from 'axios';
+import api from '@/lib/api';
+import useAuthStore from '@/store/useAuthStore';
 
 interface User {
     id: string;
@@ -79,7 +80,7 @@ export default function SettingsPage() {
 
     const fetchUsers = async () => {
         try {
-            const token = localStorage.getItem('token');
+            const token = localStorage.getItem('accessToken');
             console.log('Fetching users with token:', token ? 'Token exists' : 'No token');
 
             if (!token) {
@@ -91,9 +92,7 @@ export default function SettingsPage() {
             }
 
             // Get current logged-in user (works for both ADMIN and SECRETARY)
-            const meResponse = await axios.get('http://localhost:3000/auth/me', {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            const meResponse = await api.get('/auth/me');
 
             const currentUser = meResponse.data.data;
             console.log('Current user:', currentUser);
@@ -105,9 +104,7 @@ export default function SettingsPage() {
 
             // Try to fetch secretary user (only ADMIN can do this)
             try {
-                const secretariesResponse = await axios.get('http://localhost:3000/users/secretaries', {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
+                const secretariesResponse = await api.get('/users/secretaries');
 
                 const secretaries = secretariesResponse.data.data;
                 console.log('Secretaries:', secretaries);
@@ -130,7 +127,7 @@ export default function SettingsPage() {
             // Check if it's an authentication error
             if (err.response?.status === 401 || err.response?.data?.message?.includes('Authentication')) {
                 setError('Session expirée. Redirection vers la page de connexion...');
-                localStorage.removeItem('token');
+                localStorage.removeItem('accessToken');
                 setTimeout(() => {
                     window.location.href = '/login';
                 }, 2000);
@@ -240,9 +237,13 @@ export default function SettingsPage() {
                 data.password = password;
             }
 
-            await axios.put(`http://localhost:3000/users/${user.id}`, data, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            await api.put(`/users/${user.id}`, data);
+
+            // If we updated the currently logged in user, refresh global state
+            const currentUser = useAuthStore.getState().user;
+            if (currentUser && currentUser.id === user.id) {
+                await useAuthStore.getState().getMe();
+            }
 
             setSuccess(`Compte ${user.role === 'ADMIN' ? 'Administrateur' : 'Secrétaire'} mis à jour avec succès`);
             if (user.role === 'ADMIN') setAdminPassword('');

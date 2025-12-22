@@ -23,6 +23,8 @@ interface Group {
     studentIds: string[];
 }
 
+type WeekKey = 'week1' | 'week2' | 'week3' | 'week4' | 'week5';
+
 interface MonthlyAttendance {
     groupId: string;
     month: string;
@@ -125,17 +127,22 @@ export default function PresencePage() {
         setAttendance(newAttendance);
     };
 
-    const toggleAttendance = (studentId: string, week: string, session: 's1' | 's2') => {
-        setAttendance(prev => ({
-            ...prev,
-            [studentId]: {
-                ...prev[studentId],
-                [week]: {
-                    ...prev[studentId][week],
-                    [session]: !prev[studentId][week][session]
+    const toggleAttendance = (studentId: string, week: WeekKey, session: 's1' | 's2') => {
+        setAttendance(prev => {
+            const studentEntry = prev[studentId];
+            if (!studentEntry) return prev;
+
+            return {
+                ...prev,
+                [studentId]: {
+                    ...studentEntry,
+                    [week]: {
+                        ...studentEntry[week],
+                        [session]: !studentEntry[week][session]
+                    }
                 }
-            }
-        }));
+            };
+        });
     };
 
     const updateObservation = (studentId: string, observation: string) => {
