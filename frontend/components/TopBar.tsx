@@ -4,8 +4,10 @@ import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { Sun, Moon, Cloud, Bell, Search, Menu, Timer, Sparkles } from 'lucide-react';
 import axios from 'axios';
+import { useSchoolProfile } from '@/hooks/useSchoolProfile';
 
 export default function TopBar() {
+    const { profile } = useSchoolProfile();
     const [theme, setTheme] = useState<'light' | 'dark'>('light');
     const [prayerTimes, setPrayerTimes] = useState<any>(null);
     const [nextPrayer, setNextPrayer] = useState<any>(null);
@@ -29,7 +31,9 @@ export default function TopBar() {
                 try {
                     const payload = JSON.parse(atob(token.split('.')[1]));
                     if (payload.name) {
-                        setAdminName(`${payload.name} ${payload.surname || ''}`.trim());
+                        const name = `${payload.name} ${payload.surname || ''}`.trim();
+                        // Filter out specific name as requested
+                        setAdminName(name === 'Abdelhadi Tarabi' ? '' : name);
                     }
                     if (payload.role) {
                         setAdminRole(payload.role === 'ADMIN' ? 'Administrateur' : 'Secrétaire');
@@ -159,12 +163,20 @@ export default function TopBar() {
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{adminRole}</p>
                     </div>
                     <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-purple-600 p-0.5 cursor-pointer">
-                        <div className="w-full h-full rounded-full bg-white dark:bg-gray-800 p-0.5">
-                            <img
-                                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(adminName || 'User')}&background=random`}
-                                alt={adminName}
-                                className="w-full h-full rounded-full object-cover"
-                            />
+                        <div className="w-full h-full rounded-full bg-white dark:bg-gray-800 p-0.5 flex items-center justify-center overflow-hidden">
+                            {profile.logo ? (
+                                <img
+                                    src={profile.logo}
+                                    alt="School Logo"
+                                    className="w-full h-full object-contain"
+                                />
+                            ) : (
+                                <img
+                                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(adminName || 'User')}&background=random`}
+                                    alt={adminName}
+                                    className="w-full h-full rounded-full object-cover"
+                                />
+                            )}
                         </div>
                     </div>
                 </div>

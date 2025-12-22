@@ -24,12 +24,15 @@ export const authMiddleware = (
         }
 
         const token = authHeader.substring(7); // Remove 'Bearer ' prefix
+        console.log('Auth Middleware - Token received:', token.substring(0, 10) + '...');
 
         const decoded = verifyToken(token);
+        console.log('Auth Middleware - Token verified, user:', decoded.email);
         req.user = decoded;
 
         next();
-    } catch (error) {
+    } catch (error: any) {
+        console.error('Auth Middleware - Verification failed:', error.message);
         sendError(res, 'Invalid token', 'Authentication failed', 401);
     }
 };

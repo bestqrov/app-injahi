@@ -58,6 +58,12 @@ export const getAllUsers = async () => {
             email: true,
             name: true,
             role: true,
+            avatar: true,
+            gsm: true,
+            whatsapp: true,
+            address: true,
+            schoolLevel: true,
+            certification: true,
             createdAt: true,
         },
         orderBy: {
@@ -76,6 +82,12 @@ export const getUserById = async (id: string) => {
             email: true,
             name: true,
             role: true,
+            avatar: true,
+            gsm: true,
+            whatsapp: true,
+            address: true,
+            schoolLevel: true,
+            certification: true,
             createdAt: true,
         },
     });
@@ -122,6 +134,12 @@ export const updateUser = async (id: string, data: UpdateUserData) => {
             email: true,
             name: true,
             role: true,
+            avatar: true,
+            gsm: true,
+            whatsapp: true,
+            address: true,
+            schoolLevel: true,
+            certification: true,
             createdAt: true,
         },
     });
@@ -155,6 +173,7 @@ export const getSecretaries = async () => {
             email: true,
             name: true,
             role: true,
+            avatar: true,
             gsm: true,
             whatsapp: true,
             address: true,
@@ -174,6 +193,7 @@ export const updateSecretary = async (id: string, data: {
     email?: string;
     password?: string;
     name?: string;
+    avatar?: string;
     gsm?: string;
     whatsapp?: string;
     address?: string;
@@ -218,6 +238,7 @@ export const updateSecretary = async (id: string, data: {
             email: true,
             name: true,
             role: true,
+            avatar: true,
             gsm: true,
             whatsapp: true,
             address: true,

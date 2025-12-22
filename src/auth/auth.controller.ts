@@ -55,8 +55,47 @@ export const registerAdmin = async (req: Request, res: Response): Promise<void> 
             role: 'ADMIN',
         });
 
+        // ... existing code ...
         sendSuccess(res, user, 'Admin account created successfully', 201);
     } catch (error: any) {
         sendError(res, error.message, 'Registration failed', 400);
+    }
+};
+
+export const getMe = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const userId = (req as any).user?.id;
+
+        if (!userId) {
+            sendError(res, 'User not authenticated', 'Authentication required', 401);
+            return;
+        }
+
+        const prisma = (await import('../config/database')).default;
+        const user = await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                id: true,
+                email: true,
+                name: true,
+                role: true,
+                avatar: true,
+                gsm: true,
+                whatsapp: true,
+                address: true,
+                schoolLevel: true,
+                certification: true,
+                createdAt: true,
+            },
+        });
+
+        if (!user) {
+            sendError(res, 'User not found', 'Not found', 404);
+            return;
+        }
+
+        sendSuccess(res, user, 'User profile retrieved', 200);
+    } catch (error: any) {
+        sendError(res, error.message, 'Failed to fetch user profile', 500);
     }
 };

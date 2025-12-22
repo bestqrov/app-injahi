@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Search, FileText, Printer, GraduationCap, MapPin, Phone, Mail } from 'lucide-react';
-import axios from 'axios';
+import api from '@/lib/api';
 import { useSchoolProfile } from '@/hooks/useSchoolProfile';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
@@ -41,10 +41,7 @@ export default function DocumentsPage() {
     const fetchSoutienStudents = async () => {
         try {
             setLoading(true);
-            const token = localStorage.getItem('token');
-            const response = await axios.get('http://localhost:3000/documents/students', {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            const response = await api.get('/documents/students');
             setStudents(response.data.data);
         } catch (error) {
             console.error('Failed to fetch students:', error);

@@ -8,10 +8,19 @@ async function testLogin() {
             password: 'admin123'
         });
         console.log('Login successful!');
-        console.log('Status:', response.status);
-        console.log('Data:', response.data);
+        console.log('Token received:', response.data.data.token ? 'Yes' : 'No');
+
+        const token = response.data.data.token;
+
+        console.log('Attempting verify /auth/me...');
+        const meResponse = await axios.get('http://localhost:3000/auth/me', {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        console.log('Verify successful!');
+        console.log('User:', meResponse.data.data.email);
+
     } catch (error) {
-        console.error('Login failed!');
+        console.error('Test failed!');
         if (error.response) {
             console.error('Status:', error.response.status);
             console.error('Data:', error.response.data);

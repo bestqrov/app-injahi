@@ -27,6 +27,12 @@ interface User {
     name: string;
     email: string;
     role: 'ADMIN' | 'SECRETARY';
+    avatar?: string;
+    gsm?: string;
+    whatsapp?: string;
+    address?: string;
+    schoolLevel?: string;
+    certification?: string;
 }
 
 export default function SettingsPage() {
@@ -70,21 +76,67 @@ export default function SettingsPage() {
         fetchUsers();
     }, []);
 
+
     const fetchUsers = async () => {
         try {
             const token = localStorage.getItem('token');
-            const response = await axios.get('http://localhost:3000/users', {
+            console.log('Fetching users with token:', token ? 'Token exists' : 'No token');
+
+            if (!token) {
+                setError('Vous devez être connecté pour accéder à cette page.');
+                setTimeout(() => {
+                    window.location.href = '/login';
+                }, 2000);
+                return;
+            }
+
+            // Get current logged-in user (works for both ADMIN and SECRETARY)
+            const meResponse = await axios.get('http://localhost:3000/auth/me', {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            const users: User[] = response.data.data;
 
-            const admin = users.find(u => u.role === 'ADMIN');
-            const secretary = users.find(u => u.role === 'SECRETARY');
+            const currentUser = meResponse.data.data;
+            console.log('Current user:', currentUser);
 
-            if (admin) setAdminUser(admin);
-            if (secretary) setSecretaryUser(secretary);
-        } catch (err) {
+            // If current user is ADMIN, set as admin user
+            if (currentUser.role === 'ADMIN') {
+                setAdminUser(currentUser);
+            }
+
+            // Try to fetch secretary user (only ADMIN can do this)
+            try {
+                const secretariesResponse = await axios.get('http://localhost:3000/users/secretaries', {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+
+                const secretaries = secretariesResponse.data.data;
+                console.log('Secretaries:', secretaries);
+
+                if (secretaries && secretaries.length > 0) {
+                    setSecretaryUser(secretaries[0]); // Get first secretary
+                }
+            } catch (secErr) {
+                console.log('Could not fetch secretaries (might not be admin):', secErr);
+                // If current user is SECRETARY, set as secretary user
+                if (currentUser.role === 'SECRETARY') {
+                    setSecretaryUser(currentUser);
+                }
+            }
+
+        } catch (err: any) {
             console.error('Failed to fetch users', err);
+            console.error('Error response:', err.response?.data);
+
+            // Check if it's an authentication error
+            if (err.response?.status === 401 || err.response?.data?.message?.includes('Authentication')) {
+                setError('Session expirée. Redirection vers la page de connexion...');
+                localStorage.removeItem('token');
+                setTimeout(() => {
+                    window.location.href = '/login';
+                }, 2000);
+            } else {
+                setError(`Erreur lors du chargement des utilisateurs: ${err.response?.data?.message || err.message}`);
+            }
         }
     };
 
@@ -175,7 +227,13 @@ export default function SettingsPage() {
             const data: any = {
                 name: user.name,
                 email: user.email,
-                role: user.role
+                role: user.role,
+                avatar: user.avatar,
+                gsm: user.gsm,
+                whatsapp: user.whatsapp,
+                address: user.address,
+                schoolLevel: user.schoolLevel,
+                certification: user.certification
             };
 
             if (password && password.trim() !== '') {
@@ -416,6 +474,56 @@ export default function SettingsPage() {
                                 </h3>
                                 {adminUser ? (
                                     <div className="space-y-4">
+                                        {/* Avatar Upload Section */}
+                                        <div className="bg-white rounded-lg p-4 border border-blue-200">
+                                            <h4 className="text-sm font-bold text-gray-700 mb-3">Photo de profil</h4>
+                                            <div className="flex items-center gap-4">
+                                                {/* Avatar Preview */}
+                                                <div className="w-24 h-24 rounded-full border-2 border-blue-300 overflow-hidden bg-gray-100 flex items-center justify-center">
+                                                    {adminUser.avatar ? (
+                                                        <img
+                                                            src={adminUser.avatar}
+                                                            alt="Admin Avatar"
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                    ) : (
+                                                        <Users className="text-gray-400" size={40} />
+                                                    )}
+                                                </div>
+                                                {/* Upload Button */}
+                                                <div className="flex-1">
+                                                    <label className="cursor-pointer">
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*"
+                                                            className="hidden"
+                                                            onChange={(e) => {
+                                                                const file = e.target.files?.[0];
+                                                                if (file) {
+                                                                    const reader = new FileReader();
+                                                                    reader.onloadend = () => {
+                                                                        setAdminUser({ ...adminUser, avatar: reader.result as string });
+                                                                    };
+                                                                    reader.readAsDataURL(file);
+                                                                }
+                                                            }}
+                                                        />
+                                                        <div className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold transition-colors inline-block">
+                                                            Changer la photo
+                                                        </div>
+                                                    </label>
+                                                    {adminUser.avatar && (
+                                                        <button
+                                                            onClick={() => setAdminUser({ ...adminUser, avatar: '' })}
+                                                            className="ml-2 px-4 py-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg font-semibold transition-colors"
+                                                        >
+                                                            Supprimer
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <Input
                                                 label="Nom complet"
@@ -424,19 +532,57 @@ export default function SettingsPage() {
                                                 className="bg-white"
                                             />
                                             <Input
-                                                label="Email"
+                                                label="Email (Login)"
                                                 type="email"
                                                 value={adminUser.email}
                                                 onChange={(e) => setAdminUser({ ...adminUser, email: e.target.value })}
                                                 className="bg-white"
                                             />
+                                            <Input
+                                                label="GSM (Téléphone)"
+                                                value={adminUser.gsm || ''}
+                                                onChange={(e) => setAdminUser({ ...adminUser, gsm: e.target.value })}
+                                                placeholder="+212 XXX-XXXXXX"
+                                                className="bg-white"
+                                            />
+                                            <Input
+                                                label="WhatsApp"
+                                                value={adminUser.whatsapp || ''}
+                                                onChange={(e) => setAdminUser({ ...adminUser, whatsapp: e.target.value })}
+                                                placeholder="+212 XXX-XXXXXX"
+                                                className="bg-white"
+                                            />
                                         </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <Input
+                                                label="Adresse"
+                                                value={adminUser.address || ''}
+                                                onChange={(e) => setAdminUser({ ...adminUser, address: e.target.value })}
+                                                placeholder="Adresse complète"
+                                                className="bg-white"
+                                            />
+                                            <Input
+                                                label="Niveau scolaire"
+                                                value={adminUser.schoolLevel || ''}
+                                                onChange={(e) => setAdminUser({ ...adminUser, schoolLevel: e.target.value })}
+                                                placeholder="Bac+5, Master, etc."
+                                                className="bg-white"
+                                            />
+                                        </div>
+                                        <Input
+                                            label="Certification / Diplôme"
+                                            value={adminUser.certification || ''}
+                                            onChange={(e) => setAdminUser({ ...adminUser, certification: e.target.value })}
+                                            placeholder="Diplômes et certifications"
+                                            className="bg-white"
+                                        />
                                         <div className="relative">
                                             <Input
                                                 label="Nouveau mot de passe (laisser vide pour ne pas changer)"
                                                 type={showAdminPassword ? "text" : "password"}
                                                 value={adminPassword}
                                                 onChange={(e) => setAdminPassword(e.target.value)}
+                                                placeholder="Entrez un nouveau mot de passe"
                                                 className="bg-white"
                                             />
                                             <button
@@ -447,13 +593,13 @@ export default function SettingsPage() {
                                                 {showAdminPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                                             </button>
                                         </div>
-                                        <div className="flex justify-end">
+                                        <div className="flex justify-end pt-2">
                                             <Button
                                                 onClick={() => handleUpdateUser(adminUser, adminPassword)}
                                                 isLoading={saving}
-                                                className="bg-blue-600 hover:bg-blue-700 text-white"
+                                                className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 font-semibold"
                                             >
-                                                Mettre à jour Admin
+                                                💾 Mettre à jour Admin
                                             </Button>
                                         </div>
                                     </div>
@@ -472,6 +618,56 @@ export default function SettingsPage() {
                                 </h3>
                                 {secretaryUser ? (
                                     <div className="space-y-4">
+                                        {/* Avatar Upload Section */}
+                                        <div className="bg-white rounded-lg p-4 border border-purple-200">
+                                            <h4 className="text-sm font-bold text-gray-700 mb-3">Photo de profil</h4>
+                                            <div className="flex items-center gap-4">
+                                                {/* Avatar Preview */}
+                                                <div className="w-24 h-24 rounded-full border-2 border-purple-300 overflow-hidden bg-gray-100 flex items-center justify-center">
+                                                    {secretaryUser.avatar ? (
+                                                        <img
+                                                            src={secretaryUser.avatar}
+                                                            alt="Secretary Avatar"
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                    ) : (
+                                                        <Users className="text-gray-400" size={40} />
+                                                    )}
+                                                </div>
+                                                {/* Upload Button */}
+                                                <div className="flex-1">
+                                                    <label className="cursor-pointer">
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*"
+                                                            className="hidden"
+                                                            onChange={(e) => {
+                                                                const file = e.target.files?.[0];
+                                                                if (file) {
+                                                                    const reader = new FileReader();
+                                                                    reader.onloadend = () => {
+                                                                        setSecretaryUser({ ...secretaryUser, avatar: reader.result as string });
+                                                                    };
+                                                                    reader.readAsDataURL(file);
+                                                                }
+                                                            }}
+                                                        />
+                                                        <div className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-semibold transition-colors inline-block">
+                                                            Changer la photo
+                                                        </div>
+                                                    </label>
+                                                    {secretaryUser.avatar && (
+                                                        <button
+                                                            onClick={() => setSecretaryUser({ ...secretaryUser, avatar: '' })}
+                                                            className="ml-2 px-4 py-2 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg font-semibold transition-colors"
+                                                        >
+                                                            Supprimer
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <Input
                                                 label="Nom complet"
@@ -480,19 +676,57 @@ export default function SettingsPage() {
                                                 className="bg-white"
                                             />
                                             <Input
-                                                label="Email"
+                                                label="Email (Login)"
                                                 type="email"
                                                 value={secretaryUser.email}
                                                 onChange={(e) => setSecretaryUser({ ...secretaryUser, email: e.target.value })}
                                                 className="bg-white"
                                             />
+                                            <Input
+                                                label="GSM (Téléphone)"
+                                                value={secretaryUser.gsm || ''}
+                                                onChange={(e) => setSecretaryUser({ ...secretaryUser, gsm: e.target.value })}
+                                                placeholder="+212 XXX-XXXXXX"
+                                                className="bg-white"
+                                            />
+                                            <Input
+                                                label="WhatsApp"
+                                                value={secretaryUser.whatsapp || ''}
+                                                onChange={(e) => setSecretaryUser({ ...secretaryUser, whatsapp: e.target.value })}
+                                                placeholder="+212 XXX-XXXXXX"
+                                                className="bg-white"
+                                            />
                                         </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <Input
+                                                label="Adresse"
+                                                value={secretaryUser.address || ''}
+                                                onChange={(e) => setSecretaryUser({ ...secretaryUser, address: e.target.value })}
+                                                placeholder="Adresse complète"
+                                                className="bg-white"
+                                            />
+                                            <Input
+                                                label="Niveau scolaire"
+                                                value={secretaryUser.schoolLevel || ''}
+                                                onChange={(e) => setSecretaryUser({ ...secretaryUser, schoolLevel: e.target.value })}
+                                                placeholder="Bac+5, Master, etc."
+                                                className="bg-white"
+                                            />
+                                        </div>
+                                        <Input
+                                            label="Certification / Diplôme"
+                                            value={secretaryUser.certification || ''}
+                                            onChange={(e) => setSecretaryUser({ ...secretaryUser, certification: e.target.value })}
+                                            placeholder="Diplômes et certifications"
+                                            className="bg-white"
+                                        />
                                         <div className="relative">
                                             <Input
                                                 label="Nouveau mot de passe (laisser vide pour ne pas changer)"
                                                 type={showSecretaryPassword ? "text" : "password"}
                                                 value={secretaryPassword}
                                                 onChange={(e) => setSecretaryPassword(e.target.value)}
+                                                placeholder="Entrez un nouveau mot de passe"
                                                 className="bg-white"
                                             />
                                             <button
@@ -503,13 +737,13 @@ export default function SettingsPage() {
                                                 {showSecretaryPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                                             </button>
                                         </div>
-                                        <div className="flex justify-end">
+                                        <div className="flex justify-end pt-2">
                                             <Button
                                                 onClick={() => handleUpdateUser(secretaryUser, secretaryPassword)}
                                                 isLoading={saving}
-                                                className="bg-purple-600 hover:bg-purple-700 text-white"
+                                                className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2.5 font-semibold"
                                             >
-                                                Mettre à jour Secrétaire
+                                                💾 Mettre à jour Secrétaire
                                             </Button>
                                         </div>
                                     </div>

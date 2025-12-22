@@ -75,9 +75,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
     },
     getMe: async () => {
-        // Backend doesn't have /auth/me yet, using stored user or decoding token if needed
-        // For now, we'll rely on login response
+        try {
+            const { default: api } = await import('../lib/api');
+            const res = await api.get('/auth/me');
+            if (res.data.success) {
+                set({ user: res.data.data });
+            }
+        } catch (err) {
+            console.error('Failed to fetch user profile:', err);
+            // If fetching profile fails (e.g. 401), logout
+            get().logout();
+        }
     }
 }));
+
+// Initialize user if token exists
+if (_accessToken) {
+    useAuthStore.getState().getMe();
+}
+
 
 export default useAuthStore;

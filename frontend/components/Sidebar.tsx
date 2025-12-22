@@ -256,11 +256,9 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
               <h1 className="font-bold text-white truncate text-sm">
                 {profile.schoolName}
               </h1>
-              {profile.director && (
-                <p className="text-xs text-slate-400 font-medium truncate mt-0.5">
-                  {profile.director}
-                </p>
-              )}
+              <p className="text-xs text-slate-400 font-medium truncate mt-0.5">
+                {role === 'SECRETARY' ? 'Secrétaire' : (profile.director || 'Administrateur')}
+              </p>
             </div>
           </div>
         </div>
