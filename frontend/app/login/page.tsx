@@ -5,7 +5,7 @@ import Button from '../../components/Button';
 import useAuthStore from '../../store/useAuthStore';
 import { useRouter } from 'next/navigation';
 import { useSchoolProfile } from '@/hooks/useSchoolProfile';
-import { GraduationCap } from 'lucide-react';
+import { GraduationCap, X } from 'lucide-react';
 
 export default function LoginPage() {
     const [email, setEmail] = useState('');
@@ -16,11 +16,9 @@ export default function LoginPage() {
     const { profile, loading } = useSchoolProfile();
 
     useEffect(() => {
-        // optional: check if already logged
         const token = (typeof window !== 'undefined') ? localStorage.getItem('accessToken') : null;
         if (token) {
-            // Check role if possible, or just redirect to home which handles redirect
-            // router.replace('/');
+            // Already logged in logic
         }
     }, [router]);
 
@@ -29,85 +27,158 @@ export default function LoginPage() {
         setError(null);
         const res = await login(email.trim(), password);
         if (!res.success) return setError(res.message || 'Login failed');
-        // read role from store
+
         const user = useAuthStore.getState().user;
-        if (user?.role === 'ADMIN') router.push('/admin');
+        if (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') router.push('/admin');
         else if (user?.role === 'SECRETARY') router.push('/secretary');
         else router.push('/');
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-blue-50 to-indigo-50">
-            <div className="w-full max-w-md bg-white p-8 rounded-2xl shadow-xl border border-white/50">
-
-                {/* Logo & School Name */}
-                <div className="flex flex-col items-center mb-8">
-                    {profile.logo ? (
-                        <div className="w-24 h-24 mb-4 rounded-2xl p-2 bg-white shadow-sm border border-gray-100 flex items-center justify-center">
-                            <img
-                                src={profile.logo}
-                                alt={profile.schoolName}
-                                className="w-full h-full object-contain"
-                            />
-                        </div>
-                    ) : (
-                        <div className="w-20 h-20 mb-4 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
-                            <GraduationCap size={40} />
-                        </div>
-                    )}
-                    <h1 className="text-2xl font-bold text-gray-900 text-center">{profile.schoolName}</h1>
-                    <p className="text-gray-500 text-sm mt-1">Portail de Gestion</p>
+        <div className="h-screen flex flex-col lg:flex-row bg-white font-sans text-slate-900 overflow-hidden">
+            {/* Left Column: Branded Visual Section (Fixed height/width) */}
+            <div className="hidden lg:flex lg:w-1/2 h-full relative bg-slate-900 items-center justify-center p-12 overflow-hidden group shrink-0">
+                {/* Background Banner with deep overlay */}
+                <div className="absolute inset-0 z-0">
+                    <img
+                        src="/assets/glaf.jpg"
+                        alt="Institut Injahi"
+                        className="w-full h-full object-cover opacity-20 transform group-hover:scale-110 transition-transform duration-[20s] ease-out mix-blend-luminosity"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-tr from-indigo-950 via-slate-900/95 to-slate-900/90"></div>
                 </div>
 
-                {error && (
-                    <div className="mb-6 p-4 bg-red-50 text-red-600 text-sm rounded-xl border border-red-100 flex items-center gap-2">
-                        <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        {error}
-                    </div>
-                )}
-
-                <form onSubmit={handleSubmit} className="space-y-5">
-                    <Input
-                        label="Email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
-                        className="bg-gray-50 focus:bg-white"
-                        placeholder="admin@ecole.com"
-                    />
-                    <div className="space-y-1">
-                        <Input
-                            label="Mot de passe"
-                            type="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required
-                            className="bg-gray-50 focus:bg-white"
-                            placeholder="••••••••"
-                        />
-                        <div className="flex justify-end">
-                            <a href="/forgot-password" className="text-sm text-blue-600 hover:text-blue-700 font-medium">
-                                Mot de passe oublié ?
-                            </a>
+                {/* Animated Branding Elements */}
+                <div className="relative z-10 text-center max-w-lg px-8 animate-in fade-in zoom-in duration-1000 ease-out">
+                    <div className="flex justify-center mb-8">
+                        <div className="p-5 bg-white/5 backdrop-blur-xl rounded-[40px] border border-white/10 shadow-[0_32px_64px_-16px_rgba(0,0,0,0.5)] transform hover:rotate-3 transition-transform duration-500">
+                            <GraduationCap size={72} className="text-white drop-shadow-glow" />
                         </div>
                     </div>
-
-                    <div className="pt-2">
-                        <Button className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg shadow-blue-600/20 rounded-xl font-medium text-base transition-all hover:scale-[1.02]">
-                            Se connecter
-                        </Button>
-                    </div>
-                </form>
-
-                <div className="mt-8 pt-6 border-t border-gray-100 text-center">
-                    <p className="text-gray-500 text-sm">
-                        Vous n'avez pas de compte ? <a href="/register-admin" className="text-blue-600 font-medium hover:underline">Créer un compte</a>
+                    <h2 className="text-6xl font-black text-white mb-6 tracking-tight leading-[1.1]">
+                        Arwa<span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-blue-400">Educ</span>
+                    </h2>
+                    <div className="h-1.5 w-24 bg-indigo-500 rounded-full mx-auto mb-8 shadow-[0_0_20px_rgba(99,102,241,0.6)]"></div>
+                    <p className="text-indigo-100/60 text-xl font-medium leading-relaxed">
+                        La plateforme tout-en-un pour piloter votre établissement avec précision et élégance.
                     </p>
                 </div>
+
+                {/* Decorative Bottom Credits */}
+                <div className="absolute bottom-8 left-0 right-0 flex justify-center items-center text-white/20 text-[10px] font-black tracking-[0.4em] uppercase font-mono">
+                    <div className="flex items-center gap-4">
+                        <div className="w-8 h-[1px] bg-white/20"></div>
+                        <span>Gestion Administrative v2.0</span>
+                        <div className="w-8 h-[1px] bg-white/20"></div>
+                    </div>
+                </div>
             </div>
+
+            {/* Right Column: Login Form Container */}
+            <div className="w-full lg:w-1/2 h-screen flex flex-col px-8 sm:px-16 lg:px-24 py-4 lg:py-8 bg-white relative z-10 border-l border-slate-50 shadow-[-50px_0_100px_-50px_rgba(0,0,0,0.05)] overflow-y-auto lg:overflow-hidden custom-scrollbar">
+                <div className="max-w-md w-full mx-auto flex flex-col h-full">
+
+                    {/* Top Section: Banner */}
+                    <div className="shrink-0 mb-4 lg:mb-6 animate-in fade-in slide-in-from-top-6 duration-700">
+                        <div className="rounded-[2.5rem] overflow-hidden shadow-[0_15px_45px_rgba(0,0,0,0.08)] border-[3px] border-slate-50 transform hover:scale-[1.01] transition-all duration-500">
+                            <img src="/assets/glaf.jpg" alt="Institut Injahi" className="w-full h-auto max-h-[160px] object-cover" />
+                        </div>
+                    </div>
+
+                    {/* Middle Section: Header & Form (Grows to fill space) */}
+                    <div className="flex-1 flex flex-col justify-center min-h-0">
+                        {/* Welcome Header */}
+                        <div className="mb-6 lg:mb-8 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-150">
+                            <h1 className="text-4xl lg:text-5xl font-black tracking-tighter mb-2 text-slate-900 leading-tight">
+                                Espace <span className="text-indigo-600">Connexion</span>
+                            </h1>
+                        </div>
+
+                        {/* Error Notification */}
+                        {error && (
+                            <div className="mb-6 p-4 bg-red-50 text-red-700 text-sm rounded-3xl border-2 border-red-100 flex items-center gap-4 animate-shake shadow-sm">
+                                <div className="p-2 bg-red-100 rounded-2xl">
+                                    <X size={18} className="text-red-700" />
+                                </div>
+                                <span className="font-extrabold">{error}</span>
+                            </div>
+                        )}
+
+                        {/* Credentials Input Form */}
+                        <form onSubmit={handleSubmit} className="space-y-4 lg:space-y-6 animate-in fade-in slide-in-from-bottom-8 duration-700 delay-300">
+                            <Input
+                                type="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                required
+                                autoComplete="off"
+                                className="w-full px-6 py-4 bg-slate-50 border-2 border-slate-100 rounded-[2rem] focus:bg-white focus:border-indigo-500 focus:ring-8 focus:ring-indigo-500/5 transition-all duration-300 placeholder:text-slate-400 font-bold text-lg shadow-sm"
+                                placeholder="Adresse e-mail"
+                            />
+
+                            <Input
+                                type="password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                required
+                                autoComplete="new-password"
+                                className="w-full px-6 py-4 bg-slate-50 border-2 border-slate-100 rounded-[2rem] focus:bg-white focus:border-indigo-500 focus:ring-8 focus:ring-indigo-500/5 transition-all duration-300 placeholder:text-slate-400 font-bold text-lg shadow-sm"
+                                placeholder="Mot de passe"
+                            />
+
+                            <div className="pt-4 lg:pt-6">
+                                <Button className="w-full py-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-[2rem] font-black text-xl shadow-[0_20px_45px_-10px_rgba(79,70,229,0.4)] transform active:scale-[0.97] transition-all duration-300 flex items-center justify-center gap-4 group">
+                                    Accéder au portail
+                                    <svg className="w-6 h-6 transform group-hover:translate-x-1.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                                    </svg>
+                                </Button>
+                            </div>
+                        </form>
+                    </div>
+
+                    {/* Bottom Section: Footer/Hint (Stays at bottom) */}
+                    <div className="shrink-0 mt-8 pt-6 border-t border-slate-50 flex flex-col items-center gap-4 animate-in fade-in duration-1000 delay-500 text-center">
+                        <div className="flex flex-col gap-2 text-slate-400 font-medium text-xs mt-2">
+                            <div className="flex items-center justify-center gap-2">
+                                <span>📧 Email :</span>
+                                <a href="mailto:contact@arwaeduc.com" className="text-indigo-600 hover:underline font-bold">contact@arwaeduc.com</a>
+                            </div>
+                            <div className="flex items-center justify-center gap-2">
+                                <span>📱 Gsm / WhatsApp :</span>
+                                <a href="https://wa.me/212608183886" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline font-bold">+212 608183886</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <style jsx>{`
+                .drop-shadow-glow {
+                    filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.3));
+                }
+                @keyframes shake {
+                    0%, 100% { transform: translateX(0); }
+                    20%, 60% { transform: translateX(-10px); }
+                    40%, 80% { transform: translateX(10px); }
+                }
+                .animate-shake {
+                    animation: shake 0.6s cubic-bezier(.36,.07,.19,.97) both;
+                }
+                .custom-scrollbar::-webkit-scrollbar {
+                    width: 4px;
+                }
+                .custom-scrollbar::-webkit-scrollbar-track {
+                    background: transparent;
+                }
+                .custom-scrollbar::-webkit-scrollbar-thumb {
+                    background: #e2e8f0;
+                    border-radius: 10px;
+                }
+                .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+                    background: #cbd5e1;
+                }
+            `}</style>
         </div>
     );
 }

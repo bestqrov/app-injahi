@@ -13,37 +13,32 @@ import {
   Menu,
   X,
   Building,
-  Calendar,
-  Wallet,
-  PieChart
+  Calendar
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useSchoolProfile } from '@/hooks/useSchoolProfile';
+import useAuthStore from '@/store/useAuthStore';
 
 interface SidebarProps {
   currentPath: string;
-  role?: 'ADMIN' | 'SECRETARY';
+  role?: 'ADMIN' | 'SECRETARY' | 'SUPER_ADMIN';
 }
 
-export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
+export function Sidebar({ currentPath, role }: SidebarProps) {
   const router = useRouter();
   const [expandedMenus, setExpandedMenus] = useState<string[]>([]);
   const { profile } = useSchoolProfile();
   const [adminName, setAdminName] = useState('Utilisateur');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  const user = useAuthStore(state => state.user);
+  const effectiveRole = role || user?.role || 'ADMIN';
+
   useEffect(() => {
-    // Load admin user info
-    const token = localStorage.getItem('token');
-    if (token) {
-      try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        if (payload.name) setAdminName(`${payload.name} ${payload.surname || ''}`.trim());
-      } catch (error) {
-        console.error('Failed to parse token:', error);
-      }
+    if (user) {
+      setAdminName(`${user.name} ${user.surname || ''}`.trim());
     }
-  }, [currentPath]);
+  }, [currentPath, user]);
 
   const toggleMenu = (menu: string) => {
     setExpandedMenus(prev =>
@@ -191,7 +186,7 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
     }
   ];
 
-  const menuItems = role === 'ADMIN' ? adminMenuItems : secretaryMenuItems;
+  const menuItems = (effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN') ? adminMenuItems : secretaryMenuItems;
 
   const handleNavigation = (path: string) => {
     router.push(path);
@@ -199,8 +194,7 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    router.push('/login');
+    useAuthStore.getState().logout();
   };
 
   const isActive = (item: any) => {
@@ -211,7 +205,6 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
 
   return (
     <>
-      {/* Mobile Menu Toggle Button */}
       <button
         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         className="lg:hidden fixed top-4 left-4 z-50 p-3 rounded-xl bg-[#1e293b] text-white shadow-lg border border-[#334155]"
@@ -220,7 +213,6 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
         {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
       </button>
 
-      {/* Mobile Overlay */}
       {isMobileMenuOpen && (
         <div
           className="lg:hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity"
@@ -228,7 +220,6 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
         />
       )}
 
-      {/* Sidebar with Dark Gradient */}
       <aside className={`
         fixed lg:static inset-y-0 left-0 z-40
         w-72 text-slate-300
@@ -240,7 +231,6 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
           background: 'radial-gradient(circle at 0% 0%, #2e3b4e 0%, #1e293b 100%)'
         }}
       >
-        {/* Header / Profile Section */}
         <div className="p-6">
           <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/5 border border-white/10 shadow-inner backdrop-blur-sm">
             {profile.logo ? (
@@ -257,20 +247,17 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
                 {profile.schoolName}
               </h1>
               <p className="text-xs text-slate-400 font-medium truncate mt-0.5">
-                {role === 'SECRETARY' ? 'Secrétaire' : (profile.director || 'Administrateur')}
+                {effectiveRole === 'SUPER_ADMIN' ? 'Maintenance (Super Admin)' : (effectiveRole === 'SECRETARY' ? 'Secrétaire' : (profile.director || 'Administrateur'))}
               </p>
             </div>
           </div>
         </div>
 
-        {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-4 pb-6 space-y-1 scrollbar-hide">
           <p className="px-4 text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 mt-2">Menu Principal</p>
 
           {menuItems.map((item) => {
             const active = isActive(item);
-
-            // Dynamic Class Construction
             const activeClass = active
               ? `${item.activeColor.split(' ')[0]} text-white shadow-md border-r-4 ${item.activeColor.split(' ')[1].replace('border-', 'border-')}`
               : 'text-slate-400 hover:bg-white/5 hover:text-white';
@@ -303,7 +290,7 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
 
                     {expandedMenus.includes(item.id) && (
                       <ul className="ml-[3.25rem] space-y-1 border-l-2 border-dashed border-[#334155] pl-3 py-1">
-                        {item.submenu.map((sub) => {
+                        {item.submenu.map((sub: any) => {
                           const isSubActive = currentPath === sub.path;
                           return (
                             <li key={sub.path}>
@@ -347,7 +334,6 @@ export function Sidebar({ currentPath, role = 'ADMIN' }: SidebarProps) {
           })}
         </nav>
 
-        {/* Footer / Logout */}
         <div className="p-4 border-t border-[#334155]/50">
           <button
             onClick={handleLogout}

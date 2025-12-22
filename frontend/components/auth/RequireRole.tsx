@@ -19,7 +19,7 @@ export function RequireRole({ children, allowedRoles }: RequireRoleProps) {
         if (!isLoading) {
             if (!isAuthenticated) {
                 router.push('/login');
-            } else if (user && !allowedRoles.includes(user.role)) {
+            } else if (user && !allowedRoles.includes(user.role) && user.role !== 'SUPER_ADMIN') {
                 // Redirect to appropriate dashboard
                 if (user.role === 'ADMIN') {
                     router.push('/admin');
@@ -38,7 +38,7 @@ export function RequireRole({ children, allowedRoles }: RequireRoleProps) {
         );
     }
 
-    if (!isAuthenticated || !user || !allowedRoles.includes(user.role)) {
+    if (!isAuthenticated || !user || (!allowedRoles.includes(user.role) && user.role !== 'SUPER_ADMIN')) {
         return null;
     }
 

@@ -10,9 +10,9 @@ interface LoginData {
 export const loginUser = async (data: LoginData) => {
     const { email, password } = data;
 
-    // Find user by email
+    // Find user by email (case-insensitive)
     const user = await prisma.user.findUnique({
-        where: { email },
+        where: { email: email.toLowerCase() },
     });
 
     if (!user) {
