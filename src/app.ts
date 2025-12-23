@@ -30,7 +30,7 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.get('/', (req, res) => {
     // If request accepts HTML, it's likely a browser, so redirect to frontend
     if (req.accepts('html')) {
-        return res.redirect(env.FRONTEND_URL);
+        return res.redirect(env.FRONTEND_URL || '/');
     }
 
     res.json({
