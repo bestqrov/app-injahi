@@ -1,37 +1,12 @@
 import app from './app';
 import { env } from './config/env';
 import prisma from './config/database';
-import authRouter from './auth/auth.routes';
-import usersRouter from './modules/users/users.routes';
-import studentsRouter from './modules/students/students.routes';
-import inscriptionsRouter from './modules/inscriptions/inscriptions.routes';
-import paymentsRouter from './modules/payments/payments.routes';
-import attendanceRouter from './modules/attendance/attendance.routes';
-import settingsRouter from './modules/settings/settings.routes';
-import formationsRouter from './modules/formations/formations.routes';
-import transactionsRouter from './modules/transactions/transactions.routes';
-import documentsRouter from './modules/documents/documents.routes';
 
 const startServer = async () => {
     try {
         // Test database connection
         await prisma.$connect();
         console.log('✅ Database connected successfully');
-
-        // Middleware
-        app.use('/auth', authRouter);
-        app.use('/users', usersRouter);
-        app.use('/students', studentsRouter);
-        app.use('/inscriptions', inscriptionsRouter);
-        app.use('/payments', paymentsRouter);
-        app.use('/teachers', require('./modules/teachers/teachers.routes').default);
-        app.use('/attendance', attendanceRouter);
-        app.use('/settings', settingsRouter);
-        app.use('/settings', settingsRouter);
-        app.use('/formations', formationsRouter);
-        app.use('/groups', require('./modules/groups/groups.routes').default);
-        app.use('/transactions', transactionsRouter);
-        app.use('/documents', documentsRouter);
 
         // Start server
         app.listen(env.PORT, () => {
