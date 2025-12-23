@@ -1,6 +1,7 @@
 import express, { Application } from 'express';
 import cors from 'cors';
 import { errorMiddleware } from './middlewares/error.middleware';
+import { env } from './config/env';
 
 // Import routes
 import authRoutes from './auth/auth.routes';
@@ -25,8 +26,13 @@ app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Root route - API information
-app.get('/', (_req, res) => {
+// Root route - API information or Redirect
+app.get('/', (req, res) => {
+    // If request accepts HTML, it's likely a browser, so redirect to frontend
+    if (req.accepts('html')) {
+        return res.redirect(env.FRONTEND_URL);
+    }
+
     res.json({
         success: true,
         message: 'ArwaEduc School Management API',
