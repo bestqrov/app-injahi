@@ -63,19 +63,24 @@ app.get('/health', (_req, res) => {
 });
 
 // API Routes
-app.use('/auth', authRoutes);
-app.use('/users', usersRoutes);
-app.use('/students', studentsRoutes);
-app.use('/inscriptions', inscriptionsRoutes);
-app.use('/payments', paymentsRoutes);
-app.use('/attendance', attendanceRoutes);
-app.use('/settings', settingsRoutes);
-app.use('/formations', formationsRoutes);
-app.use('/documents', documentsRoutes);
-app.use('/pricing', pricingRoutes);
-app.use('/groups', groupsRoutes);
-app.use('/teachers', teachersRoutes);
-app.use('/transactions', transactionsRoutes);
+const apiRouter = express.Router();
+apiRouter.use('/auth', authRoutes);
+apiRouter.use('/users', usersRoutes);
+apiRouter.use('/students', studentsRoutes);
+apiRouter.use('/inscriptions', inscriptionsRoutes);
+apiRouter.use('/payments', paymentsRoutes);
+apiRouter.use('/attendance', attendanceRoutes);
+apiRouter.use('/settings', settingsRoutes);
+apiRouter.use('/formations', formationsRoutes);
+apiRouter.use('/documents', documentsRoutes);
+apiRouter.use('/pricing', pricingRoutes);
+apiRouter.use('/groups', groupsRoutes);
+apiRouter.use('/teachers', teachersRoutes);
+apiRouter.use('/transactions', transactionsRoutes);
+
+// Mount routes at both root and /api for compatibility
+app.use('/', apiRouter);
+app.use('/api', apiRouter);
 
 // 404 handler
 app.use((req, res) => {
