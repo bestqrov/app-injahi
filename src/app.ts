@@ -26,19 +26,8 @@ app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Root route - API information or Redirect
+// Root route - API information
 app.get('/', (req, res) => {
-    // Check if the request is already on the production domain and not for HTML
-    // Or if FRONTEND_URL is set to this same domain, avoid self-redirect
-    const host = req.get('host');
-    const isLocalhost = host?.includes('localhost');
-
-    // Only redirect if it's explicitly a browser request (HTML) 
-    // AND we are not already on the frontend domain (to avoid loops)
-    if (req.accepts('html') && env.FRONTEND_URL && !env.FRONTEND_URL.includes(host || '')) {
-        return res.redirect(env.FRONTEND_URL);
-    }
-
     res.json({
         success: true,
         message: 'ArwaEduc School Management API',
