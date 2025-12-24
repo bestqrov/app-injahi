@@ -126,10 +126,10 @@ export default function SettingsPage() {
 
             // Check if it's an authentication error
             if (err.response?.status === 401 || err.response?.data?.message?.includes('Authentication')) {
-                setError('Session expirée. Redirection vers la page de connexion...');
+                setError('Session expirée. Redirection...');
                 localStorage.removeItem('accessToken');
                 setTimeout(() => {
-                    window.location.href = '/login';
+                    window.location.href = 'https://appinjahi.techmar.cloud';
                 }, 2000);
             } else {
                 setError(`Erreur lors du chargement des utilisateurs: ${err.response?.data?.message || err.message}`);
