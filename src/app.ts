@@ -55,7 +55,7 @@ app.use('/api', apiRouter);
 
 // Proxy all other requests to the Frontend server (unified entry point)
 app.use('/', createProxyMiddleware({
-    target: 'http://localhost:3001',
+    target: env.PROXY_TARGET,
     changeOrigin: true,
     pathFilter: (pathname: string) => {
         // Only proxy if it's NOT a backend route
@@ -66,6 +66,19 @@ app.use('/', createProxyMiddleware({
             '/pricing', '/health'
         ];
         return !backendPaths.some(p => pathname.startsWith(p));
+    },
+    on: {
+        error: (err: Error, _req: any, res: any) => {
+            console.error(`🚩 Proxy Error to ${env.PROXY_TARGET}:`, err.message);
+            if (!res.headersSent) {
+                res.status(502).json({
+                    success: false,
+                    message: 'Frontend is currently unavailable. Please ensure the frontend server is running.',
+                    error: err.message,
+                    target: env.PROXY_TARGET
+                });
+            }
+        }
     }
 }));
 
