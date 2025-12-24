@@ -67,7 +67,7 @@ app.use('/api', apiRouter);
 app.use('/', createProxyMiddleware({
     target: 'http://localhost:3001',
     changeOrigin: true,
-    filter: (pathname, _req) => {
+    pathFilter: (pathname: string) => {
         // Only proxy if it's NOT a backend route
         const backendPaths = [
             '/api', '/auth', '/users', '/students', '/teachers',
