@@ -28,31 +28,22 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Root route - API information or Redirect
 app.get('/', (req, res) => {
-    // If request accepts HTML, it's likely a browser, so redirect to frontend
-    if (req.accepts('html')) {
-        return res.redirect(env.FRONTEND_URL || '/');
+    // Check if the request is already on the production domain and not for HTML
+    // Or if FRONTEND_URL is set to this same domain, avoid self-redirect
+    const host = req.get('host');
+    const isLocalhost = host?.includes('localhost');
+
+    // Only redirect if it's explicitly a browser request (HTML) 
+    // AND we are not already on the frontend domain (to avoid loops)
+    if (req.accepts('html') && env.FRONTEND_URL && !env.FRONTEND_URL.includes(host || '')) {
+        return res.redirect(env.FRONTEND_URL);
     }
 
     res.json({
         success: true,
         message: 'ArwaEduc School Management API',
         version: '1.0.0',
-        endpoints: {
-            health: '/health',
-            auth: '/auth/*',
-            users: '/users/*',
-            students: '/students/*',
-            teachers: '/teachers/*',
-            inscriptions: '/inscriptions/*',
-            payments: '/payments/*',
-            attendance: '/attendance/*',
-            settings: '/settings/*',
-            formations: '/formations/*',
-            groups: '/groups/*',
-            transactions: '/transactions/*',
-            documents: '/documents/*',
-            pricing: '/pricing/*'
-        },
+        health: '/health',
         documentation: 'See README.md for full API documentation'
     });
 });
