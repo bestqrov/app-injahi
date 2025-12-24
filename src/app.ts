@@ -2,6 +2,7 @@ import express, { Application } from 'express';
 import cors from 'cors';
 import { errorMiddleware } from './middlewares/error.middleware';
 import { env } from './config/env';
+import { createProxyMiddleware } from 'http-proxy-middleware';
 
 // Import routes
 import authRoutes from './auth/auth.routes';
@@ -62,7 +63,23 @@ apiRouter.use('/transactions', transactionsRoutes);
 app.use('/', apiRouter);
 app.use('/api', apiRouter);
 
-// 404 handler
+// Proxy all other requests to the Frontend server (unified entry point)
+app.use('/', createProxyMiddleware({
+    target: 'http://localhost:3001',
+    changeOrigin: true,
+    filter: (pathname, _req) => {
+        // Only proxy if it's NOT a backend route
+        const backendPaths = [
+            '/api', '/auth', '/users', '/students', '/teachers',
+            '/inscriptions', '/payments', '/attendance', '/settings',
+            '/formations', '/groups', '/transactions', '/documents',
+            '/pricing', '/health'
+        ];
+        return !backendPaths.some(p => pathname.startsWith(p));
+    }
+}));
+
+// 404 handler (fallthrough for anything not handled by proxy)
 app.use((req, res) => {
     res.status(404).json({
         success: false,
