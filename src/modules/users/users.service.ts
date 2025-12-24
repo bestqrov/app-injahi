@@ -17,7 +17,8 @@ interface UpdateUserData {
 }
 
 export const createUser = async (data: CreateUserData) => {
-    const { email, password, name, role } = data;
+    const email = data.email.toLowerCase();
+    const { password, name, role } = data;
 
     // Check if email already exists
     const existingUser = await prisma.user.findUnique({
@@ -110,6 +111,10 @@ export const updateUser = async (id: string, data: UpdateUserData) => {
     }
 
     // If email is being updated, check for duplicates
+    if (data.email) {
+        data.email = data.email.toLowerCase();
+    }
+
     if (data.email && data.email !== existingUser.email) {
         const emailExists = await prisma.user.findUnique({
             where: { email: data.email },
@@ -214,6 +219,10 @@ export const updateSecretary = async (id: string, data: {
     }
 
     // If email is being updated, check for duplicates
+    if (data.email) {
+        data.email = data.email.toLowerCase();
+    }
+
     if (data.email && data.email !== existingUser.email) {
         const emailExists = await prisma.user.findUnique({
             where: { email: data.email },

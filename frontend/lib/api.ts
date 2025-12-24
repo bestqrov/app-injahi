@@ -48,11 +48,16 @@ api.interceptors.response.use(
                 // return axios(originalRequest);
 
                 // For now, just logout on 401
+                // Don't redirect if we are on the login page or trying to login
+                if (originalRequest.url?.includes('/auth/login')) {
+                    return Promise.reject(err);
+                }
+
                 throw new Error("Session expired");
             } catch (e) {
                 processQueue(e, null);
                 clearTokens();
-                if (typeof window !== 'undefined') {
+                if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
                     window.location.href = '/login';
                 }
                 return Promise.reject(e);
