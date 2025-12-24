@@ -73,7 +73,7 @@ app.use('/', createProxyMiddleware({
             if (!res.headersSent) {
                 res.status(502).json({
                     success: false,
-                    message: 'Frontend is currently unavailable. Please ensure the frontend server is running.',
+                    message: 'Frontend server is not responding. Please ensure the frontend is running (npm run start:prod).',
                     error: err.message,
                     target: env.PROXY_TARGET
                 });
