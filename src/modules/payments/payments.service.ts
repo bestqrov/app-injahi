@@ -109,14 +109,15 @@ export const getPaymentAnalytics = async () => {
     // Get teacher expenses
     const teacherExpenses = await calculateMonthlyTeacherExpenses();
 
-    // Total expenses = transaction expenses + teacher salaries
-    const totalExpenses = transactionStats.totalExpense + teacherExpenses.totalTeacherExpenses;
+    // Total expenses should simply be the tracked EXPENSE transactions
+    // We should NOT add theoretical teacher expenses to the "Actual Cash Out"
+    const totalExpenses = transactionStats.totalExpense;
 
     return {
         totalReceivedMonth: totalReceived,
         totalExpenses: totalExpenses,
         totalIncome: transactionStats.totalIncome,
-        teacherExpenses: teacherExpenses.totalTeacherExpenses,
+        teacherExpenses: teacherExpenses.totalTeacherExpenses, // Keep this as "Projected" or "Liabilities"
         otherExpenses: transactionStats.totalExpense
     };
 };
