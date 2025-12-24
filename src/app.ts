@@ -27,16 +27,6 @@ app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Root route - API information
-app.get('/', (req, res) => {
-    res.json({
-        success: true,
-        message: 'ArwaEduc School Management API',
-        version: '1.0.0',
-        health: '/health',
-        documentation: 'See README.md for full API documentation'
-    });
-});
 
 // Health check route
 app.get('/health', (_req, res) => {
