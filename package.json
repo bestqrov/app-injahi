@@ -1,5 +1,5 @@
 {
-  "name": "school-management-backend",
+  "name": "ArwaEduc ",
   "version": "1.0.0",
   "description": "ArwaEduc School Management System Backend with Node.js, Express, Prisma, and PostgreSQL",
   "main": "dist/server.js",
@@ -7,9 +7,9 @@
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsc && cd frontend && npm install && npm run build",
     "start": "node dist/server.js",
-    "start:prod": "concurrently \"npm run start\" \"cd frontend && npm run start\"",
+    "start:prod": "npm run start",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "prisma:seed": "ts-node prisma/seed.ts"
   },
@@ -41,7 +41,6 @@
     "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.5",
     "@types/node": "^20.10.5",
-    "concurrently": "^9.2.1",
     "prisma": "^5.7.1",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
