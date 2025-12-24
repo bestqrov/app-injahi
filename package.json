@@ -1,5 +1,5 @@
 {
-  "name": "ArwaEduc ",
+  "name": "ArwaEduc school-management",
   "version": "1.0.0",
   "description": "ArwaEduc School Management System Backend with Node.js, Express, Prisma, and PostgreSQL",
   "main": "dist/server.js",
