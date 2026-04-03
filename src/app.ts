@@ -47,6 +47,21 @@ apiRouter.use('/teachers', teachersRoutes);
 apiRouter.use('/transactions', transactionsRoutes);
 
 app.use('/api', apiRouter);
+app.use('/auth', authRoutes); // alias for legacy clients that call /auth/login
+
+// also expose root-level API paths for expected frontend service calls
+app.use('/users', usersRoutes);
+app.use('/students', studentsRoutes);
+app.use('/inscriptions', inscriptionsRoutes);
+app.use('/payments', paymentsRoutes);
+app.use('/attendance', attendanceRoutes);
+app.use('/settings', settingsRoutes);
+app.use('/formations', formationsRoutes);
+app.use('/documents', documentsRoutes);
+app.use('/pricing', pricingRoutes);
+app.use('/groups', groupsRoutes);
+app.use('/teachers', teachersRoutes);
+app.use('/transactions', transactionsRoutes);
 
 // ================= FRONTEND STATIC =================
 // path ديال build ديال frontend (Vite)

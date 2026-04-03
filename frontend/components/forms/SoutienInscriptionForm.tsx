@@ -185,6 +185,13 @@ export default function SoutienInscriptionForm({ onSuccess, onSuccessRedirect }:
         const currentDate = new Date().toLocaleDateString('fr-FR');
         const receiptNo = `RCPT-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`;
 
+        const lineItemsHtml = [
+            `<div class="flex"><span>Inscription Fee</span><span>${lastRegisteredStudent.inscriptionFee.toFixed(2)} MAD</span></div>`,
+            ...(lastRegisteredStudent.subjects || []).map((sub: any) =>
+                `<div class="flex"><span>${sub.name}</span><span>${sub.price.toFixed(2)} MAD</span></div>`
+            )
+        ].join('');
+
         printWindow.document.write(`
             <!DOCTYPE html>
             <html>
@@ -240,24 +247,18 @@ export default function SoutienInscriptionForm({ onSuccess, onSuccessRedirect }:
                 </div>
                 
                 <div class="medium">
-                    <div class="flex">
-                        <span>May Tuition Fee</span>
-                        <span>${lastRegisteredStudent.subjectsTotal.toFixed(2)} MAD</span>
-                    </div>
+                    ${lineItemsHtml}
                 </div>
                 <div class="dashed"></div>
-                
+
                 <div class="medium">
                     <div class="flex"><span>Total:</span><span class="bold">${lastRegisteredStudent.total.toFixed(2)} MAD</span></div>
-                    <div class="flex"><span>Payé:</span><span class="bold">${lastRegisteredStudent.total.toFixed(2)} MAD</span></div>
-                    <div class="flex"><span>Reste:</span><span class="bold">0,00 MAD</span></div>
                 </div>
-                
+
                 <div class="center medium mt-20">Merci pour votre visite!</div>
             </body>
             </html>
         `);
-
         printWindow.document.close();
         printWindow.focus();
         setTimeout(() => {
@@ -288,6 +289,7 @@ export default function SoutienInscriptionForm({ onSuccess, onSuccessRedirect }:
                 parentRelation: formData.parentRelation,
                 inscriptionFee,
                 subjectsTotal: calculateSubjectsTotal(),
+                subjects: selectedSubjects,
                 total,
             });
             setRegistrationSuccess(true);

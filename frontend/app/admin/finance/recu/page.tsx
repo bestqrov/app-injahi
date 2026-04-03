@@ -118,20 +118,46 @@ export default function RecuPage() {
             const response = await api.get('/inscriptions');
             if (response.data.success) {
                 const apiInscriptions = response.data.data;
-                const mappedReceipts: Receipt[] = apiInscriptions.map((ins: any) => ({
-                    id: ins.id,
-                    date: ins.date.substring(0, 10),
-                    time: new Date(ins.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-                    receiptNumber: ins.type === 'SOUTIEN' ? `injahiSS ${String(ins.id).slice(-3)}` : `injahiFP ${String(ins.id).slice(-3)}`,
-                    issuedTo: `${ins.student?.name || ''} ${ins.student?.surname || ''}`.trim() || 'Inconnu',
-                    phoneNumber: ins.student?.phone || ins.student?.parentPhone || '',
-                    items: [{ description: ins.category, amount: ins.amount }],
-                    totalAmount: ins.amount,
-                    amountPaid: ins.amount,
-                    paymentMethod: 'Cash',
-                    receiptType: ins.type === 'SOUTIEN' ? 'Soutien' : ins.type === 'FORMATION' ? 'Formation' : 'Other',
-                    notes: ins.note || '',
-                }));
+                const mappedReceipts: Receipt[] = apiInscriptions.map((ins: any) => {
+                    // deduce subject total from student data, if available
+                    const subjectTotal = ins.student?.subjects
+                        ? Object.values(ins.student.subjects).reduce((sum: number, value: any) => {
+                            if (typeof value === 'number') return sum + value;
+                            if (typeof value === 'string' && !Number.isNaN(Number(value))) return sum + Number(value);
+                            return sum;
+                        }, 0)
+                        : 0;
+
+                    const inscriptionAmount = Number(ins.amount) || 0;
+                    const totalCalc = inscriptionAmount + subjectTotal;
+
+                    const subjectsItems = ins.student?.subjects
+                        ? Object.entries(ins.student.subjects).map(([key, value]: [string, any]) => ({
+                            description: key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
+                            amount: Number(value) || 0
+                        }))
+                        : [];
+
+                    const items = [
+                        { description: `${ins.type === 'SOUTIEN' ? 'Inscription Soutien' : 'Inscription Formation'}`, amount: inscriptionAmount },
+                        ...subjectsItems
+                    ];
+
+                    return {
+                        id: ins.id,
+                        date: ins.date.substring(0, 10),
+                        time: new Date(ins.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+                        receiptNumber: ins.type === 'SOUTIEN' ? `injahiSS ${String(ins.id).slice(-3)}` : `injahiFP ${String(ins.id).slice(-3)}`,
+                        issuedTo: `${ins.student?.name || ''} ${ins.student?.surname || ''}`.trim() || 'Inconnu',
+                        phoneNumber: ins.student?.phone || ins.student?.parentPhone || '',
+                        items,
+                        totalAmount: totalCalc,
+                        amountPaid: totalCalc,
+                        paymentMethod: 'Cash',
+                        receiptType: ins.type === 'SOUTIEN' ? 'Soutien' : ins.type === 'FORMATION' ? 'Formation' : 'Other',
+                        notes: ins.note || '',
+                    };
+                });
                 setReceipts(mappedReceipts);
             } else {
                 // Fallback to localStorage if API fails or returns no success
@@ -218,7 +244,7 @@ export default function RecuPage() {
         if (!printWindow) return;
 
         const currentDate = new Date(receipt.date).toLocaleDateString('fr-FR');
-        const currentTime = receipt.time || new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const compactReceiptNumber = String(receipt.receiptNumber).replace(/.*\s/, '');
         const items = receipt.items.map(item =>
             `<div class="flex"><span>${item.description}</span><span>${item.amount.toFixed(2)} MAD</span></div>`
         ).join('');
@@ -230,12 +256,24 @@ export default function RecuPage() {
                 <title>Reçu - ${receipt.receiptNumber}</title>
                 <style>
                     @page { size: 80mm auto; margin: 0; }
+                    @media print {
+                        html, body {
+                            margin: 0 !important;
+                            padding: 0 !important;
+                            width: 80mm !important;
+                            overflow: visible !important;
+                        }
+                        body {
+                            -webkit-print-color-adjust: exact;
+                            print-color-adjust: exact;
+                        }
+                    }
                     body {
                         font-family: monospace;
                         font-size: 12px;
                         width: 80mm;
                         margin: 0;
-                        padding: 10mm;
+                        padding: 6mm;
                     }
                     .center { text-align: center; }
                     .bold { font-weight: bold; }
@@ -245,31 +283,29 @@ export default function RecuPage() {
                     .title { font-size: 14px; margin: 15px 0; }
                     .dashed { border-top: 1px dashed #000; margin: 10px 0; }
                     .flex { display: flex; justify-content: space-between; }
-                    .mt-20 { margin-top: 20px; }
+                    .mt-20 { margin-top: 4px; }
                 </style>
             </head>
             <body>
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-                    ${schoolProfile.logo ? `<img src="${schoolProfile.logo}" style="width: 50px; height: 50px; object-fit: contain;" />` : ''}
-                    <div style="text-align: center; flex: 1;">
-                        <div class="header bold">${schoolProfile.schoolName}</div>
-                        <div class="small">${schoolProfile.address}</div>
-                        <div class="small">Tel: ${schoolProfile.phone}</div>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0px;">
+                    ${schoolProfile.logo ? `<img src="${schoolProfile.logo}" style="width: 40px; height: 40px; object-fit: contain; margin-right: 6px;" />` : ''}
+                    <div style="text-align: left; flex: 1; font-size: 10px; line-height: 1.2;">
+                        <div class="bold" style="font-size: 12px;">${schoolProfile.schoolName}</div>
+                        <div>${schoolProfile.address} • Tel: ${schoolProfile.phone}</div>
                     </div>
                 </div>
                 
-                <div class="center title bold">Reçu de ${receipt.receiptType}</div>
+                <div class="center title bold" style="margin: 4px 0 4px;">Reçu de ${receipt.receiptType}</div>
                 <div class="dashed"></div>
                 
                 <div class="flex medium">
-                    <span>Date: ${currentDate} ${currentTime}</span>
-                    <span>No: ${receipt.receiptNumber}</span>
+                    <span>Date: ${currentDate}</span>
+                    <span>No: ${compactReceiptNumber}</span>
                 </div>
                 <div class="dashed"></div>
                 
                 <div class="medium">
                     <div>Client: ${receipt.issuedTo}</div>
-                    <div>Tel: ${receipt.phoneNumber || 'N/A'}</div>
                     <div>Paiement: ${receipt.paymentMethod}</div>
                     ${receipt.paymentMethod === 'Check' && receipt.checkNumber ? `<div>Chèque No: ${receipt.checkNumber}</div>` : ''}
                 </div>
@@ -286,13 +322,11 @@ export default function RecuPage() {
                 </div>
                 <div class="dashed"></div>
                 
-                <div class="medium">
+                <div class="medium" style="margin-bottom: 2px;">
                     <div class="flex"><span>Total:</span><span class="bold">${receipt.totalAmount.toFixed(2)} MAD</span></div>
-                    <div class="flex"><span>Payé:</span><span class="bold">${receipt.amountPaid.toFixed(2)} MAD</span></div>
-                    <div class="flex"><span>Reste:</span><span class="bold">${(receipt.totalAmount - receipt.amountPaid).toFixed(2)} MAD</span></div>
                 </div>
                 
-                <div class="center medium mt-20">${schoolProfile.schoolName} vous remercie pour votre paiement!</div>
+                <div class="center medium" style="margin-top: 0; padding-top: 0;">Merci pour votre paiement!</div>
             </body>
             </html>
         `);
@@ -401,11 +435,6 @@ export default function RecuPage() {
                     <p className="flex items-center gap-2 text-gray-700">
                         <User size={14} /> <strong>Client:</strong> {receipt.issuedTo}
                     </p>
-                    {receipt.phoneNumber && (
-                        <p className="flex items-center gap-2 text-gray-700">
-                            <Phone size={14} /> {receipt.phoneNumber}
-                        </p>
-                    )}
                     <p className="flex items-center gap-2 text-gray-700">
                         <CreditCard size={14} /> {receipt.paymentMethod}
                     </p>
@@ -958,20 +987,19 @@ export default function RecuPage() {
                                         </div>
                                     </div>
 
-                                    <div className="text-center font-bold text-base mb-2">Reçu de {viewingReceipt.receiptType}</div>
+                                    <div className="text-center font-bold text-base mb-0">Reçu de {viewingReceipt.receiptType}</div>
 
                                     <div className="border-b border-dashed border-black my-2"></div>
 
                                     <div className="flex justify-between text-xs">
-                                        <span>Date: {new Date(viewingReceipt.date).toLocaleDateString('fr-FR')} {viewingReceipt.time || ''}</span>
-                                        <span>No: {viewingReceipt.receiptNumber}</span>
+                                        <span>Date: {new Date(viewingReceipt.date).toLocaleDateString('fr-FR')}</span>
+                                        <span>No: {String(viewingReceipt.receiptNumber).replace(/.*\s/, '')}</span>
                                     </div>
 
                                     <div className="border-b border-dashed border-black my-2"></div>
 
                                     <div className="text-xs space-y-1">
                                         <div>Client: {viewingReceipt.issuedTo}</div>
-                                        <div>Tel: {viewingReceipt.phoneNumber || 'N/A'}</div>
                                         <div>Paiement: {viewingReceipt.paymentMethod}</div>
                                         {viewingReceipt.paymentMethod === 'Check' && viewingReceipt.checkNumber && (
                                             <div>Chèque No: {viewingReceipt.checkNumber}</div>
@@ -1002,17 +1030,9 @@ export default function RecuPage() {
                                             <span>Total:</span>
                                             <span className="font-bold">{viewingReceipt.totalAmount.toFixed(2)} MAD</span>
                                         </div>
-                                        <div className="flex justify-between">
-                                            <span>Payé:</span>
-                                            <span className="font-bold">{viewingReceipt.amountPaid.toFixed(2)} MAD</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span>Reste:</span>
-                                            <span className="font-bold">{(viewingReceipt.totalAmount - viewingReceipt.amountPaid).toFixed(2)} MAD</span>
-                                        </div>
                                     </div>
 
-                                    <div className="text-center text-xs mt-6 mb-2">{schoolProfile.schoolName} vous remercie pour votre paiement!</div>
+                                    <div className="text-center text-xs mt-6 mb-2">Merci pour votre paiement!</div>
                                 </div>
                             </div>
 

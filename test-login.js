@@ -5,7 +5,7 @@ async function testLogin() {
     try {
         console.log('Attempting login...');
         const response = await axios.post('http://localhost:3000/auth/login', {
-            email: 'admin@school.com',
+            email: 'admin@injahi.com',
             password: 'admin123'
         });
         console.log('✅ Login Successful!');

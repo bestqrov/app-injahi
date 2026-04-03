@@ -21,32 +21,31 @@ export const PrintReceipt: React.FC<PrintReceiptProps> = ({
     paymentMethod = 'Cash',
     receiptNumber,
 }) => {
-    const currentDate = new Date().toLocaleDateString('fr-FR');
+    const now = new Date();
+    const currentDate = `${now.toLocaleDateString('fr-FR')} ${now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
     const receiptNo = receiptNumber || `RCPT-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`;
 
     return (
         <div className="receipt-container" style={{
             width: '80mm',
             fontFamily: 'monospace',
-            fontSize: '12px',
-            padding: '10mm',
+            fontSize: '10px',
+            lineHeight: '1.15',
+            padding: '8mm',
             margin: '0 auto',
             backgroundColor: 'white',
         }}>
             {/* Header */}
-            <div style={{ textAlign: 'center', marginBottom: '15px' }}>
-                <div style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '5px' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '10px', gap: '6px' }}>
+                <div style={{ fontSize: '16px', fontWeight: 'bold' }}>
                     ArwaEduc
                 </div>
-                <div style={{ fontSize: '10px', marginBottom: '2px' }}>
-                    your adresse here
-                </div>
                 <div style={{ fontSize: '10px' }}>
-                    Tél: +212 608 18 38 86
+                    your adresse here • Tél: +212 608 18 38 86
                 </div>
             </div>
 
-            {/* Title */}
+            {/* Title */
             <div style={{
                 textAlign: 'center',
                 fontSize: '14px',
@@ -83,7 +82,6 @@ export const PrintReceipt: React.FC<PrintReceiptProps> = ({
             {/* Client Info */}
             <div style={{ marginBottom: '10px', fontSize: '11px' }}>
                 <div>Client: {studentName} {studentSurname}</div>
-                <div>Tél: {phone}</div>
                 <div>Paiement: {paymentMethod}</div>
             </div>
 
@@ -112,7 +110,15 @@ export const PrintReceipt: React.FC<PrintReceiptProps> = ({
                     justifyContent: 'space-between',
                     marginBottom: '5px'
                 }}>
-                    <span>May Tuition Fee</span>
+                    <span>Inscription Fee</span>
+                    <span>{inscriptionFee.toFixed(2)} MAD</span>
+                </div>
+                <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    marginBottom: '5px'
+                }}>
+                    <span>Subjects Total</span>
                     <span>{subjectsTotal.toFixed(2)} MAD</span>
                 </div>
             </div>
@@ -133,21 +139,6 @@ export const PrintReceipt: React.FC<PrintReceiptProps> = ({
                     <span style={{ marginRight: '10px' }}>Total:</span>
                     <span style={{ fontWeight: 'bold' }}>{total.toFixed(2)} MAD</span>
                 </div>
-                <div style={{
-                    display: 'flex',
-                    justifyContent: 'flex-end',
-                    marginBottom: '3px'
-                }}>
-                    <span style={{ marginRight: '10px' }}>Payé:</span>
-                    <span style={{ fontWeight: 'bold' }}>{total.toFixed(2)} MAD</span>
-                </div>
-                <div style={{
-                    display: 'flex',
-                    justifyContent: 'flex-end'
-                }}>
-                    <span style={{ marginRight: '10px' }}>Reste:</span>
-                    <span style={{ fontWeight: 'bold' }}>0,00 MAD</span>
-                </div>
             </div>
 
             {/* Footer */}
@@ -161,14 +152,20 @@ export const PrintReceipt: React.FC<PrintReceiptProps> = ({
 
             <style jsx>{`
                 @media print {
-                    body {
-                        margin: 0;
-                        padding: 0;
+                    html, body {
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        width: 80mm !important;
+                        height: auto !important;
                     }
                     .receipt-container {
                         width: 80mm !important;
                         margin: 0 !important;
-                        padding: 10mm !important;
+                        padding: 4mm !important;
+                        box-shadow: none !important;
+                    }
+                    @page {
+                        margin: 0;
                     }
                 }
             `}</style>

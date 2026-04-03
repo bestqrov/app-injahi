@@ -20,10 +20,30 @@ async function main() {
         },
     });
 
+    const adminAlias = await prisma.user.upsert({
+        where: { email: 'admin@school.com' },
+        update: {
+            name: 'Administrateur INJAHI',
+            password: hashedAdminPassword,
+            role: 'ADMIN',
+        },
+        create: {
+            email: 'admin@school.com',
+            password: hashedAdminPassword,
+            name: 'Administrateur INJAHI',
+            role: 'ADMIN',
+        },
+    });
+
     console.log('✅ Admin account created:', {
         email: admin.email,
         name: admin.name,
         role: admin.role,
+    });
+    console.log('✅ Admin alias account created:', {
+        email: adminAlias.email,
+        name: adminAlias.name,
+        role: adminAlias.role,
     });
 
     // Create secretary account
@@ -47,6 +67,49 @@ async function main() {
         name: secretary.name,
         role: secretary.role,
     });
+
+    // Create sample students if not exists
+    const sampleStudents = [
+        { name: 'Youssef', surname: 'El Malki', phone: '+212600000001', email: 'youssef@example.com', schoolLevel: 'Lycée', currentSchool: 'Lycée Al Qods' },
+        { name: 'Salma', surname: 'Chahdi', phone: '+212600000002', email: 'salma@example.com', schoolLevel: 'Collège', currentSchool: 'Collège Ibn Sina' },
+        { name: 'Imane', surname: 'Bennani', phone: '+212600000003', email: 'imane@example.com', schoolLevel: 'Primaire', currentSchool: 'École Al Fath' }
+    ];
+
+    for (const studentInfo of sampleStudents) {
+        const existingStudent = await prisma.student.findFirst({ where: { email: studentInfo.email } });
+        if (!existingStudent) {
+            const student = await prisma.student.create({
+                data: {
+                    ...studentInfo,
+                    active: true,
+                    subjects: { math: 150, french: 130, english: 120 },
+                },
+            });
+
+            await prisma.inscription.create({
+                data: {
+                    studentId: student.id,
+                    type: 'SOUTIEN',
+                    category: studentInfo.schoolLevel || 'SOUTIEN',
+                    amount: 500,
+                    note: 'Inscription de test',
+                },
+            });
+
+            await prisma.payment.create({
+                data: {
+                    studentId: student.id,
+                    amount: 500,
+                    method: 'Cash',
+                    note: 'Paiement initial',
+                },
+            });
+
+            console.log(`✅ Created sample student: ${student.name} ${student.surname}`);
+        } else {
+            console.log(`ℹ️ Sample student already exists: ${studentInfo.email}`);
+        }
+    }
 
     console.log('\n📋 Login Credentials:');
     console.log('\n🔐 ADMIN:');

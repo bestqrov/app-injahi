@@ -141,44 +141,77 @@ export default function SecretaryRecuPage() {
         }
     };
 
-    const handlePrint = (receipt: Receipt) => {
-        const printWindow = window.open('', '_blank', 'width=800,height=600');
-        if (!printWindow) return;
+    const formatThermalReceipt = (receipt: Receipt, width: number = 32) => {
+        const line = '-'.repeat(width);
+        const pad = (left: string, right: string, padChar = ' ') => {
+            const leftPart = (left || '').trim();
+            const rightPart = (right || '').trim();
+            const spaceCount = width - leftPart.length - rightPart.length;
+            if (spaceCount <= 0) {
+                return `${leftPart} ${rightPart}`;
+            }
+            return `${leftPart}${padChar.repeat(spaceCount)}${rightPart}`;
+        };
 
-        const currentDate = new Date(receipt.date).toLocaleDateString('fr-FR');
-        const currentTime = receipt.time || new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-        const items = receipt.items.map(item =>
-            `<div style="display: flex; justify-content: space-between;"><span>${item.description}</span><span>${item.amount.toFixed(2)} MAD</span></div>`
-        ).join('');
+        const dateOnly = new Date(receipt.date).toLocaleDateString('fr-FR', {
+            day: '2-digit', month: '2-digit', year: 'numeric'
+        });
+        const total = receipt.totalAmount.toFixed(2);
+
+        const receiptTypeLabel = receipt.receiptType === 'Soutien' ? 'Soutien' : receipt.receiptType === 'Formation' ? 'Formation' : 'Reçu';
+        const receiptNumberShort = String(receipt.receiptNumber).split(' ').pop();
+
+        const header = [
+            '     INSTITUT INJAHI',
+            '  Ouarzazate, Maroc',
+            line,
+            `     Reçu de ${receiptTypeLabel}`,
+            `Date: ${dateOnly}`,
+            `No: ${receiptNumberShort}`,
+            `Client: ${receipt.issuedTo}`,
+            `Paiement: ${receipt.paymentMethod}`,
+            line,
+            pad('Description', 'Montant'),
+            line,
+        ];
+
+        const items = receipt.items.map(item => {
+            const description = (item.description || '').trim();
+            const amountText = `${item.amount.toFixed(2)} MAD`;
+            let truncated = description;
+            if (description.length > width - 8) {
+                truncated = `${description.slice(0, width - 11)}...`;
+            }
+            return pad(truncated, amountText);
+        });
+
+        const totals = [
+            line,
+            pad('Total:', `${total} MAD`),
+            'Merci pour votre paiement!',
+            line,
+        ];
+
+        return [...header, ...items, ...totals].join('\n');
+    };
+
+    const handlePrint = (receipt: Receipt) => {
+        const thermalText = formatThermalReceipt(receipt, 42); // use 42 chars for 72mm
+
+        const printWindow = window.open('', '_blank', 'width=400,height=600');
+        if (!printWindow) return;
 
         printWindow.document.write(`
             <html>
-            <head><title>Reçu - ${receipt.receiptNumber}</title></head>
-            <body style="font-family: monospace; width: 80mm; padding: 10mm;">
-                <div style="text-align: center;">
-                    <h2 style="margin: 0;">${schoolProfile.schoolName}</h2>
-                    <p style="font-size: 10px; margin: 4px 0;">${schoolProfile.address}</p>
-                    <p style="font-size: 10px; margin: 0;">Tel: ${schoolProfile.phone}</p>
-                </div>
-                <div style="text-align: center; border-top: 1px dashed #000; border-bottom: 1px dashed #000; margin: 10px 0; padding: 5px 0;">
-                    <strong>REÇU DE ${receipt.receiptType.toUpperCase()}</strong>
-                </div>
-                <div style="font-size: 11px;">
-                    <div style="display: flex; justify-content: space-between;"><span>Date: ${currentDate}</span><span>No: ${receipt.receiptNumber}</span></div>
-                    <div>Client: ${receipt.issuedTo}</div>
-                    <div>Paiement: ${receipt.paymentMethod}</div>
-                </div>
-                <div style="border-top: 1px dashed #000; margin: 10px 0;"></div>
-                <div style="font-size: 11px;">
-                    ${items}
-                </div>
-                <div style="border-top: 1px dashed #000; margin: 10px 0;"></div>
-                <div style="font-size: 11px; font-weight: bold;">
-                    <div style="display: flex; justify-content: space-between;"><span>Total:</span><span>${receipt.totalAmount.toFixed(2)} MAD</span></div>
-                    <div style="display: flex; justify-content: space-between;"><span>Payé:</span><span>${receipt.amountPaid.toFixed(2)} MAD</span></div>
-                    <div style="display: flex; justify-content: space-between;"><span>Reste:</span><span>${(receipt.totalAmount - receipt.amountPaid).toFixed(2)} MAD</span></div>
-                </div>
-                <div style="text-align: center; font-size: 10px; margin-top: 20px;">Merci pour votre confiance!</div>
+            <head>
+                <title>Reçu - ${receipt.receiptNumber}</title>
+                <style>
+                    body { font-family: monospace; white-space: pre; margin: 0; padding: 3px; }
+                    pre { font-family: monospace; font-size: 8px; line-height: 1.0; letter-spacing: 0.3px; }
+                </style>
+            </head>
+            <body>
+                <pre>${thermalText}</pre>
             </body>
             </html>
         `);
