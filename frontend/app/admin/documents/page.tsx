@@ -263,20 +263,24 @@ export default function DocumentsPage() {
                                         <p className="text-sm">A Ouarzazate Le: {new Date().toLocaleDateString('fr-FR')}</p>
                                         <h1 className="text-2xl font-bold mt-4">ROYAUME DU MAROC</h1>
                                         <p className="text-lg font-semibold mt-2">MINISTERE D'EDUCATION NATIONALE</p>
-                                        <h2 className="text-xl font-bold mt-8 mb-6 uppercase border-b-2 border-dashed border-gray-400 inline-block pb-1">
-                                            {activeFilter === 'SOUTIEN' ? 'FICHE DE RENSEIGNEMENTS INDIVIDUEL' : 'ATTESTATION D\'INSCRIPTION'}
-                                        </h2>
+                                        {activeFilter === 'SOUTIEN' && (
+                                            <h2 className="text-xl font-bold mt-8 mb-6 uppercase border-b-2 border-dashed border-gray-400 inline-block pb-1">
+                                                FICHE DE RENSEIGNEMENTS INDIVIDUELLE
+                                            </h2>
+                                        )}
                                     </div>
 
                                     {/* Personal Information */}
                                     <div className="space-y-4 mb-8">
                                         <div className="grid grid-cols-2 gap-4">
-                                            <div>
-                                                <span className="font-semibold">NOM:</span>
-                                                <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">
-                                                    {selectedStudent.surname}
-                                                </span>
-                                            </div>
+                                            {activeFilter === 'SOUTIEN' && (
+                                                <div>
+                                                    <span className="font-semibold">NOM:</span>
+                                                    <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">
+                                                        {selectedStudent.surname}
+                                                    </span>
+                                                </div>
+                                            )}
                                             <div>
                                                 <span className="font-semibold">PRÉNOM:</span>
                                                 <span className="ml-2 border-b border-dotted border-gray-400 inline-block min-w-[200px]">

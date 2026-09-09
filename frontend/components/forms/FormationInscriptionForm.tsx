@@ -13,7 +13,9 @@ import {
     Check,
     Save,
     Smartphone,
-    GraduationCap
+    GraduationCap,
+    Printer,
+    CheckCircle
 } from 'lucide-react';
 import Button from '@/components/Button';
 import { formationsService, Formation } from '@/lib/services/formations';
@@ -49,6 +51,8 @@ export default function FormationInscriptionForm({ onSuccessRedirect, onSuccess,
     const router = useRouter();
     const [formations, setFormations] = useState<Formation[]>([]);
     const [loading, setLoading] = useState(true);
+    const [showSuccessModal, setShowSuccessModal] = useState(false);
+    const [lastRegisteredStudent, setLastRegisteredStudent] = useState<any>(null);
     const [formData, setFormData] = useState({
         name: '',
         email: '',
@@ -132,17 +136,115 @@ export default function FormationInscriptionForm({ onSuccessRedirect, onSuccess,
                 } as any);
             }));
 
-            if (onSuccess) {
-                onSuccess();
-            } else if (onSuccessRedirect) {
-                router.push(onSuccessRedirect as string);
-            }
+            setLastRegisteredStudent({
+                name: formData.name,
+                phone: formData.gsm,
+                formations: formData.formation.map(id => formations.find(f => f.id === id)).filter(Boolean),
+                total,
+            });
+            setShowSuccessModal(true);
         } catch (error: any) {
             console.error('Submission failed:', error);
             const errorMessage = error.response?.data?.error || error.response?.data?.message || error.message || 'Une erreur est survenue';
             alert(`Erreur: ${errorMessage}`);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handlePrint = () => {
+        if (!lastRegisteredStudent) return;
+
+        const printWindow = window.open('', '_blank', 'width=800,height=600');
+        if (!printWindow) return;
+
+        const currentDate = new Date().toLocaleDateString('fr-FR');
+        const receiptNo = `RCPT-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`;
+
+        const lineItemsHtml = (lastRegisteredStudent.formations || []).map((f: any) =>
+            `<div class="flex"><span>${f.name}</span><span>${f.price} MAD</span></div>`
+        ).join('');
+
+        printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Reçu - ${lastRegisteredStudent.name}</title>
+                <style>
+                    @page {
+                        size: 80mm auto;
+                        margin: 0;
+                    }
+                    body {
+                        font-family: monospace;
+                        font-size: 12px;
+                        width: 80mm;
+                        margin: 0;
+                        padding: 10mm;
+                    }
+                    .center { text-align: center; }
+                    .bold { font-weight: bold; }
+                    .header { font-size: 18px; margin-bottom: 5px; }
+                    .small { font-size: 10px; }
+                    .medium { font-size: 11px; }
+                    .title { font-size: 14px; margin: 15px 0; }
+                    .dashed { border-top: 1px dashed #000; margin: 10px 0; }
+                    .flex { display: flex; justify-content: space-between; }
+                    .mt-20 { margin-top: 20px; }
+                </style>
+            </head>
+            <body>
+                <div class="center header bold">INSTITUT INJAHI</div>
+                <div class="center small">your adresse here</div>
+                <div class="center small">Tél: +212 608 18 38 86</div>
+
+                <div class="center title bold">Reçu Formation</div>
+                <div class="dashed"></div>
+
+                <div class="flex medium">
+                    <span>Date: ${currentDate}</span>
+                    <span>Reçu No: ${receiptNo}</span>
+                </div>
+                <div class="dashed"></div>
+
+                <div class="medium">
+                    <div>Client: ${lastRegisteredStudent.name}</div>
+                    <div>Tél: ${lastRegisteredStudent.phone}</div>
+                    <div>Paiement: Cash</div>
+                </div>
+                <div class="dashed"></div>
+
+                <div class="flex bold medium">
+                    <span>Description</span>
+                    <span>Montant</span>
+                </div>
+
+                <div class="medium">
+                    ${lineItemsHtml}
+                </div>
+                <div class="dashed"></div>
+
+                <div class="medium">
+                    <div class="flex"><span>Total:</span><span class="bold">${lastRegisteredStudent.total} MAD</span></div>
+                </div>
+
+                <div class="center medium mt-20">Merci pour votre visite!</div>
+            </body>
+            </html>
+        `);
+        printWindow.document.close();
+        printWindow.focus();
+        setTimeout(() => {
+            printWindow.print();
+        }, 250);
+    };
+
+    const handleSuccessOk = () => {
+        setShowSuccessModal(false);
+        if (onSuccess) {
+            onSuccess();
+        } else if (onSuccessRedirect) {
+            router.push(onSuccessRedirect as string);
         }
     };
 
@@ -371,6 +473,34 @@ export default function FormationInscriptionForm({ onSuccessRedirect, onSuccess,
                     </div>
                 </div>
             </div>
+
+            {showSuccessModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <div className="bg-white rounded-lg p-8 max-w-md w-full mx-4 shadow-2xl">
+                        <div className="text-center mb-6">
+                            <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
+                                <CheckCircle className="text-green-600" size={32} />
+                            </div>
+                            <h2 className="text-2xl font-bold text-gray-900 mb-2">Enregistré avec succès!</h2>
+                            <p className="text-gray-600">L'inscription a été enregistrée avec succès.</p>
+                        </div>
+                        <div className="flex gap-3">
+                            <Button
+                                onClick={handlePrint}
+                                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center gap-2"
+                            >
+                                <Printer size={18} /> Imprimer
+                            </Button>
+                            <Button
+                                onClick={handleSuccessOk}
+                                className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                            >
+                                OK
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
