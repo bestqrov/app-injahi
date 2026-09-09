@@ -45,7 +45,7 @@ export const PrintReceipt: React.FC<PrintReceiptProps> = ({
                 </div>
             </div>
 
-            {/* Title */
+            {/* Title */}
             <div style={{
                 textAlign: 'center',
                 fontSize: '14px',
