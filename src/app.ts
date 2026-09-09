@@ -2,6 +2,7 @@ import express, { Application } from 'express';
 import cors from 'cors';
 import path from 'path';
 import { errorMiddleware } from './middlewares/error.middleware';
+import { env } from './config/env';
 
 // Import routes
 import authRoutes from './auth/auth.routes';
@@ -21,7 +22,17 @@ import transactionsRoutes from './modules/transactions/transactions.routes';
 const app: Application = express();
 
 // ================= MIDDLEWARE =================
-app.use(cors());
+const allowedOrigins = [env.FRONTEND_URL, 'http://localhost:3000', 'http://localhost:3001'];
+app.use(cors({
+    origin: (origin, callback) => {
+        // Allow same-origin/non-browser requests (no Origin header) and known frontends
+        if (!origin || allowedOrigins.includes(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error('Not allowed by CORS'));
+        }
+    },
+}));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 

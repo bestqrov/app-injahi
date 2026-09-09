@@ -16,16 +16,13 @@ export const loginUser = async (data: LoginData) => {
     });
 
     if (!user) {
-        console.log('User not found:', email);
         throw new Error('Invalid email or password');
     }
 
     // Verify password
-    console.log('Verifying password for:', email);
     const isPasswordValid = await comparePassword(password, user.password);
 
     if (!isPasswordValid) {
-        console.log('Invalid password for:', email);
         throw new Error('Invalid email or password');
     }
 

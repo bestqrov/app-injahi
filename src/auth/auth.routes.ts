@@ -1,13 +1,21 @@
 import { Router } from 'express';
-import { login, registerAdmin } from './auth.controller';
+import rateLimit from 'express-rate-limit';
+import { login, registerAdmin, getMe } from './auth.controller';
+import { authMiddleware } from '../middlewares/auth.middleware';
 
 const router = Router();
 
-router.post('/login', login);
-router.post('/register-admin', registerAdmin);
-// Note: router definition order matters if middleware is involved, but here we add it explicitly
-import { authMiddleware } from '../middlewares/auth.middleware';
-import { getMe } from './auth.controller';
+// Limit brute-force attempts on credential-based endpoints
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many attempts, please try again later.' },
+});
+
+router.post('/login', authLimiter, login);
+router.post('/register-admin', authLimiter, registerAdmin);
 router.get('/me', authMiddleware, getMe);
 
 export default router;
