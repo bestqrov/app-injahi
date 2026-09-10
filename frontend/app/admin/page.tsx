@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { getStudents, getStudentAnalytics } from '@/lib/services/students';
 import { formationsService } from '@/lib/services/formations';
 import { getPaymentAnalytics } from '@/lib/services/payments';
+import { transactionsApi } from '@/lib/services/transactions';
 import Calendar from '@/components/Calendar';
 import SoutienInscriptionForm from '@/components/forms/SoutienInscriptionForm';
 import { useSchoolProfile } from '@/hooks/useSchoolProfile';
@@ -35,6 +36,10 @@ export default function AdminDashboard() {
         expenses: 0, // Total Expenses
         netCash: 0, // Net de Mois
         unpaid: 0,
+        // Global financial statement (all-time, from Transaction records)
+        allTimeRevenue: 0,
+        allTimeExpense: 0,
+        allTimeBalance: 0,
     });
 
     const [loading, setLoading] = useState(true);
@@ -133,6 +138,21 @@ export default function AdminDashboard() {
 
             } catch (error) {
                 console.error('Failed to load financial data', error);
+            }
+
+            // --- 4. Global Financial Statement (all-time, from Transaction records) ---
+            try {
+                const statsResult = await transactionsApi.getStats();
+                if (statsResult.success) {
+                    setStats(prev => ({
+                        ...prev,
+                        allTimeRevenue: statsResult.data.totalIncome || 0,
+                        allTimeExpense: statsResult.data.totalExpense || 0,
+                        allTimeBalance: statsResult.data.balance || 0,
+                    }));
+                }
+            } catch (error) {
+                console.error('Failed to load transaction stats', error);
             }
 
         } catch (error) {
@@ -311,6 +331,49 @@ export default function AdminDashboard() {
 
                 {/* RIGHT COLUMN: School Vitality & Calendar */}
                 <div className="space-y-6">
+                    {/* Global Financial Statement Card */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden cursor-pointer hover:shadow-md transition-shadow" onClick={() => router.push('/admin/finance/transactions')}>
+                        <div className="p-5 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+                            <h4 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
+                                <Wallet size={16} className="text-blue-600" />
+                                État Financier Global
+                            </h4>
+                            <Eye size={16} className="text-gray-400" />
+                        </div>
+                        <div className="divide-y divide-gray-100">
+                            <div className="p-4 flex items-center justify-between">
+                                <span className="text-sm text-gray-500 flex items-center gap-2">
+                                    <ArrowUpRight size={14} className="text-emerald-500" />
+                                    Total Revenus
+                                </span>
+                                <span className="font-bold text-emerald-600">
+                                    {stats.allTimeRevenue.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
+                                </span>
+                            </div>
+                            <div className="p-4 flex items-center justify-between">
+                                <span className="text-sm text-gray-500 flex items-center gap-2">
+                                    <ArrowDownRight size={14} className="text-red-500" />
+                                    Total Dépenses
+                                </span>
+                                <span className="font-bold text-red-600">
+                                    {stats.allTimeExpense.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
+                                </span>
+                            </div>
+                            <div className="p-4 flex items-center justify-between bg-gray-50">
+                                <span className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                                    <Wallet size={14} className="text-blue-600" />
+                                    Solde Total
+                                </span>
+                                <span className={`font-bold ${stats.allTimeBalance >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                                    {stats.allTimeBalance.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
+                                </span>
+                            </div>
+                        </div>
+                        <div className="px-4 pb-3 text-xs text-gray-400">
+                            Cumul de toutes les transactions enregistrées
+                        </div>
+                    </div>
+
                     <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                         <Building size={20} className="text-indigo-600" />
                         Vie de l'École
