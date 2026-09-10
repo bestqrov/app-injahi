@@ -7,6 +7,16 @@ import axios from 'axios';
 import { useSchoolProfile } from '@/hooks/useSchoolProfile';
 import useAuthStore from '@/store/useAuthStore';
 
+const SALAWAT_TEXT = 'اللَّهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِ سَيِّدِنَا مُحَمَّدٍ';
+
+const SALAWAT_COLORS = [
+    { bg: 'from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-100/50 dark:border-emerald-800/50' },
+    { bg: 'from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20', text: 'text-blue-700 dark:text-blue-300', border: 'border-blue-100/50 dark:border-blue-800/50' },
+    { bg: 'from-purple-50 to-fuchsia-50 dark:from-purple-900/20 dark:to-fuchsia-900/20', text: 'text-purple-700 dark:text-purple-300', border: 'border-purple-100/50 dark:border-purple-800/50' },
+    { bg: 'from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20', text: 'text-amber-700 dark:text-amber-300', border: 'border-amber-100/50 dark:border-amber-800/50' },
+    { bg: 'from-rose-50 to-pink-50 dark:from-rose-900/20 dark:to-pink-900/20', text: 'text-rose-700 dark:text-rose-300', border: 'border-rose-100/50 dark:border-rose-800/50' },
+];
+
 export default function TopBar() {
     const { profile } = useSchoolProfile();
     const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -14,6 +24,8 @@ export default function TopBar() {
     const [nextPrayer, setNextPrayer] = useState<any>(null);
     const [adminName, setAdminName] = useState('');
     const [adminRole, setAdminRole] = useState('Administrateur');
+    const [salawatVisible, setSalawatVisible] = useState(false);
+    const [salawatColorIndex, setSalawatColorIndex] = useState(0);
 
     const pathname = usePathname();
 
@@ -84,6 +96,20 @@ export default function TopBar() {
         }
     }, [pathname, user]);
 
+    // Salawat reminder: shows every 30 minutes for a short while, in a new color each time
+    useEffect(() => {
+        const showSalawat = () => {
+            setSalawatColorIndex(prev => (prev + 1) % SALAWAT_COLORS.length);
+            setSalawatVisible(true);
+            setTimeout(() => setSalawatVisible(false), 20000);
+        };
+
+        showSalawat();
+        const interval = setInterval(showSalawat, 30 * 60 * 1000);
+
+        return () => clearInterval(interval);
+    }, []);
+
     const toggleTheme = () => {
         const newTheme = theme === 'light' ? 'dark' : 'light';
         setTheme(newTheme);
@@ -95,6 +121,16 @@ export default function TopBar() {
         <header className="h-16 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-700 fixed top-0 right-0 left-64 z-20 px-6 flex items-center justify-end transition-all duration-300">
             {/* Right: Actions & Profile */}
             <div className="flex items-center gap-6">
+                {/* Salawat Reminder */}
+                {salawatVisible && (
+                    <div
+                        dir="rtl"
+                        className={`hidden sm:flex items-center px-4 py-2 bg-gradient-to-r ${SALAWAT_COLORS[salawatColorIndex].bg} ${SALAWAT_COLORS[salawatColorIndex].text} rounded-2xl text-sm font-bold shadow-sm border ${SALAWAT_COLORS[salawatColorIndex].border} animate-in fade-in slide-in-from-top-2 duration-500 max-w-xs`}
+                    >
+                        <span className="truncate">{SALAWAT_TEXT}</span>
+                    </div>
+                )}
+
                 {/* Athan Widget */}
                 {nextPrayer && (
                     <div className="hidden md:flex items-center gap-3 px-4 py-2 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 text-emerald-700 dark:text-emerald-300 rounded-2xl text-sm font-bold shadow-sm border border-emerald-100/50 dark:border-emerald-800/50 group hover:scale-105 transition-all cursor-pointer">
