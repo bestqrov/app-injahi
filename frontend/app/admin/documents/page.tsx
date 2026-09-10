@@ -26,6 +26,17 @@ interface Student {
     payments: any[];
 }
 
+// Same normalization used when subjects are saved on the student during
+// registration (see SoutienInscriptionForm) - matching on this key instead of
+// a hardcoded list keeps this page in sync with whatever subjects were
+// actually picked at inscription time.
+const normalizeSubjectKey = (subject: string) =>
+    subject
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, '_');
+
 export default function DocumentsPage() {
     const { profile } = useSchoolProfile();
     const [students, setStudents] = useState<Student[]>([]);
@@ -33,9 +44,11 @@ export default function DocumentsPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
     const [activeFilter, setActiveFilter] = useState<'SOUTIEN' | 'FORMATION'>('SOUTIEN');
+    const [subjectLabelsByKey, setSubjectLabelsByKey] = useState<Record<string, string>>({});
 
     useEffect(() => {
         fetchSoutienStudents();
+        fetchSubjectLabels();
     }, []);
 
     const fetchSoutienStudents = async () => {
@@ -47,6 +60,23 @@ export default function DocumentsPage() {
             console.error('Failed to fetch students:', error);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const fetchSubjectLabels = async () => {
+        try {
+            const response = await api.get('/pricing');
+            if (response.data.success) {
+                const labelsByKey: Record<string, string> = {};
+                response.data.data
+                    .filter((item: any) => item.category === 'SOUTIEN')
+                    .forEach((item: any) => {
+                        labelsByKey[normalizeSubjectKey(item.subject)] = item.subject;
+                    });
+                setSubjectLabelsByKey(labelsByKey);
+            }
+        } catch (error) {
+            console.error('Failed to fetch subject labels:', error);
         }
     };
 
@@ -77,18 +107,9 @@ export default function DocumentsPage() {
             return student.subjects.includes(subjectName.toLowerCase());
         }
 
-        // Handle object format
-        const subjects = student.subjects;
-        switch (subjectName) {
-            case 'Maths': return subjects.maths;
-            case 'Physique et Chimique': return subjects.physique;
-            case 'S.V.T': return subjects.svt;
-            case 'Français': return subjects.francais_soutien || subjects.francais_comm;
-            case 'Anglais': return subjects.anglais_soutien || subjects.anglais_comm;
-            case 'Allemande': return subjects.allemande_soutien || subjects.allemande_comm;
-            case 'Espagnole': return subjects.espagnole_soutien || subjects.espagnole_comm;
-            default: return false;
-        }
+        // Object format: keys are normalized subject names, matching however
+        // they were saved at registration time (see normalizeSubjectKey above).
+        return Boolean(student.subjects[normalizeSubjectKey(subjectName)]);
     };
 
     const getPaymentForMonth = (monthName: string) => {
@@ -110,22 +131,16 @@ export default function DocumentsPage() {
 
     const getStudentSubjects = (student: Student) => {
         if (!student.subjects) return '';
-        const activeSubjects = [];
         const subjects = student.subjects;
 
         if (Array.isArray(subjects)) {
             return subjects.join(', ');
         }
 
-        if (subjects.maths) activeSubjects.push('Maths');
-        if (subjects.physique) activeSubjects.push('Physique');
-        if (subjects.svt) activeSubjects.push('SVT');
-        if (subjects.francais_soutien || subjects.francais_comm) activeSubjects.push('Français');
-        if (subjects.anglais_soutien || subjects.anglais_comm) activeSubjects.push('Anglais');
-        if (subjects.allemande_soutien || subjects.allemande_comm) activeSubjects.push('Allemand');
-        if (subjects.espagnole_soutien || subjects.espagnole_comm) activeSubjects.push('Espagnol');
-
-        return activeSubjects.join(', ');
+        return Object.keys(subjects)
+            .filter(key => subjects[key])
+            .map(key => subjectLabelsByKey[key] || key.replace(/_/g, ' '))
+            .join(', ');
     };
 
     return (
