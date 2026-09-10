@@ -14,10 +14,15 @@ import {
     FileText,
     Percent
 } from 'lucide-react';
-import { updateLocalStorage } from '@/lib/utils';
 import { getTeachers, createTeacher, updateTeacher, deleteTeacher } from '@/lib/services/teachers';
 import { getSecretaries } from '@/lib/services/users';
-import { createSalaryPayment } from '@/lib/services/payments';
+import {
+    createSalaryPayment,
+    getSalaryPayments,
+    generateMonthlySalaries as generateMonthlySalariesApi,
+    paySalaryPayment as paySalaryPaymentApi,
+    deleteSalaryPayment as deleteSalaryPaymentApi,
+} from '@/lib/services/payments';
 
 interface Personnel {
     id: string;
@@ -105,14 +110,27 @@ export default function PaiementsPage() {
 
         } catch (error) {
             console.error('Failed to load personnel:', error);
+            alert('Erreur lors du chargement du personnel. Vérifiez votre connexion.');
         }
 
-        // Load payments (still local for now until we add GET /payments/salary endpoint or filter transactions)
-        // Ideally we should have an API for getting salary history. 
-        // For now, keeping payments local-ish but creating them pushes to backend.
-        const storedPayments = localStorage.getItem('salary-payments');
-        if (storedPayments) {
-            setPayments(JSON.parse(storedPayments));
+        try {
+            const salaryData = await getSalaryPayments();
+            setPayments(salaryData.map((p: any) => ({
+                id: p.id,
+                personnelId: p.personnelId,
+                personnelName: p.personnelName,
+                personnelType: p.personnelType,
+                salaryType: p.salaryType,
+                month: p.month,
+                calculatedAmount: p.calculatedAmount,
+                paidAmount: p.paidAmount,
+                paymentDate: p.paymentDate,
+                status: p.status,
+                notes: p.notes,
+            })));
+        } catch (error) {
+            console.error('Failed to load salary payments:', error);
+            alert('Erreur lors du chargement des salaires.');
         }
 
         // Load groups
@@ -129,7 +147,6 @@ export default function PaiementsPage() {
 
     const savePayments = (data: SalaryPayment[]) => {
         setPayments(data);
-        updateLocalStorage('salary-payments', data);
     };
 
     const handleSubmitPersonnel = async (e: React.FormEvent) => {
@@ -219,41 +236,56 @@ export default function PaiementsPage() {
         return 0;
     };
 
-    const generateMonthlySalaries = () => {
-        const newPayments: SalaryPayment[] = [];
-
-        personnel.forEach(person => {
-            const existingPayment = payments.find(
+    const generateMonthlySalaries = async () => {
+        const entries = personnel
+            .filter(person => !payments.some(
                 p => p.personnelId === person.id && p.month === selectedMonth
-            );
+            ))
+            .map(person => ({
+                personnelId: person.id,
+                personnelType: person.type,
+                personnelName: person.name,
+                salaryType: person.salaryType,
+                calculatedAmount: calculateSalary(person, selectedMonth),
+            }));
 
-            if (!existingPayment) {
-                const calculatedAmount = calculateSalary(person, selectedMonth);
-                newPayments.push({
-                    id: Date.now().toString() + person.id,
-                    personnelId: person.id,
-                    personnelName: person.name,
-                    personnelType: person.type,
-                    salaryType: person.salaryType,
-                    month: selectedMonth,
-                    calculatedAmount,
-                    paidAmount: 0,
-                    status: 'PENDING'
-                });
-            }
-        });
+        if (entries.length === 0) {
+            alert('Aucun nouveau salaire à générer pour ce mois : tout le personnel a déjà un salaire calculé.');
+            return;
+        }
 
-        if (newPayments.length > 0) {
-            savePayments([...payments, ...newPayments]);
+        try {
+            const created = await generateMonthlySalariesApi(selectedMonth, entries);
+            savePayments([...payments, ...created.map((p: any) => ({
+                id: p.id,
+                personnelId: p.personnelId,
+                personnelName: p.personnelName,
+                personnelType: p.personnelType,
+                salaryType: p.salaryType,
+                month: p.month,
+                calculatedAmount: p.calculatedAmount,
+                paidAmount: p.paidAmount,
+                status: p.status,
+            }))]);
+            alert(`${created.length} salaire(s) généré(s) pour ${selectedMonth}.`);
+        } catch (error) {
+            console.error('Error generating salaries:', error);
+            alert('Erreur lors de la génération des salaires.');
         }
     };
 
-    const markAsPaid = (paymentId: string) => {
-        savePayments(payments.map(p =>
-            p.id === paymentId
-                ? { ...p, status: 'PAID' as const, paidAmount: p.calculatedAmount, paymentDate: new Date().toISOString() }
-                : p
-        ));
+    const markAsPaid = async (paymentId: string) => {
+        try {
+            const updated = await paySalaryPaymentApi(paymentId);
+            savePayments(payments.map(p =>
+                p.id === paymentId
+                    ? { ...p, status: updated.status, paidAmount: updated.paidAmount, paymentDate: updated.paymentDate }
+                    : p
+            ));
+        } catch (error) {
+            console.error('Error marking salary as paid:', error);
+            alert('Erreur lors du paiement du salaire.');
+        }
     };
 
     const [editingPayment, setEditingPayment] = useState<SalaryPayment | null>(null);
@@ -263,9 +295,15 @@ export default function PaiementsPage() {
         setShowPaymentModal(true);
     };
 
-    const handleDeletePayment = (id: string) => {
+    const handleDeletePayment = async (id: string) => {
         if (confirm('Êtes-vous sûr de vouloir supprimer ce paiement ?')) {
-            savePayments(payments.filter(p => p.id !== id));
+            try {
+                await deleteSalaryPaymentApi(id);
+                savePayments(payments.filter(p => p.id !== id));
+            } catch (error) {
+                console.error('Error deleting salary payment:', error);
+                alert('Erreur lors de la suppression du paiement.');
+            }
         }
     };
 
@@ -709,33 +747,33 @@ export default function PaiementsPage() {
                             const person = personnel.find(p => p.id === personnelId);
                             if (person) {
                                 try {
-                                    // Call Backend API
-                                    await createSalaryPayment({
+                                    // Call Backend API - creates the expense transaction and upserts the SalaryPayment record
+                                    const result = await createSalaryPayment({
                                         personnelId: person.id,
                                         personnelType: person.type,
+                                        salaryType: person.salaryType,
                                         amount: amount,
                                         month: date.slice(0, 7),
                                         date: new Date(date),
                                     });
 
-                                    // Update State Locally for Display
-                                    if (editingPayment) {
-                                        // Update existing payment logic if we support editing via API later
-                                    } else {
-                                        const newPayment: SalaryPayment = {
-                                            id: Date.now().toString(),
-                                            personnelId: person.id,
-                                            personnelName: person.name,
-                                            personnelType: person.type,
-                                            salaryType: person.salaryType,
-                                            month: date.slice(0, 7),
-                                            calculatedAmount: amount,
-                                            paidAmount: amount,
-                                            paymentDate: new Date().toISOString(),
-                                            status: 'PAID'
-                                        };
-                                        savePayments([...payments, newPayment]);
-                                    }
+                                    const savedPayment = result.salaryPayment;
+                                    const monthOfPayment = savedPayment.month;
+                                    const otherPayments = payments.filter(p =>
+                                        !(p.personnelId === savedPayment.personnelId && p.month === monthOfPayment)
+                                    );
+                                    savePayments([...otherPayments, {
+                                        id: savedPayment.id,
+                                        personnelId: savedPayment.personnelId,
+                                        personnelName: savedPayment.personnelName,
+                                        personnelType: savedPayment.personnelType,
+                                        salaryType: savedPayment.salaryType,
+                                        month: savedPayment.month,
+                                        calculatedAmount: savedPayment.calculatedAmount,
+                                        paidAmount: savedPayment.paidAmount,
+                                        paymentDate: savedPayment.paymentDate,
+                                        status: savedPayment.status,
+                                    }]);
                                     setShowPaymentModal(false);
                                     setEditingPayment(null);
                                     alert('Paiement enregistré avec succès et ajouté aux dépenses.');

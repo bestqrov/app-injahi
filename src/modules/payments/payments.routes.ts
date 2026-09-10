@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { create, getAll, getById, getAnalytics } from './payments.controller';
-import { createSalary } from './salary-payments.controller';
+import { createSalary, generateSalaries, listSalaries, paySalary, deleteSalary } from './salary-payments.controller';
 import { authMiddleware } from '../../middlewares/auth.middleware';
 import { roleMiddleware } from '../../middlewares/role.middleware';
 
@@ -10,6 +10,10 @@ const router = Router();
 router.use(authMiddleware);
 router.use(roleMiddleware('ADMIN')); // Ensure this line exists as viewed
 
+router.post('/salary/generate', generateSalaries); // Batch-generate monthly salary records
+router.get('/salary', listSalaries);
+router.patch('/salary/:id/pay', paySalary);
+router.delete('/salary/:id', deleteSalary);
 router.post('/salary', createSalary); // New endpoint for salary payments
 router.post('/', create);
 router.get('/', getAll);
