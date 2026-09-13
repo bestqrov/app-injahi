@@ -22,6 +22,16 @@ import {
     FileText
 } from 'lucide-react';
 
+type ItemSource =
+    | { type: 'inscription'; inscriptionId: string }
+    | { type: 'subject'; subjectKey: string };
+
+interface ReceiptItem {
+    description: string;
+    amount: number;
+    source?: ItemSource;
+}
+
 interface Receipt {
     id: number;
     date: string;
@@ -29,7 +39,8 @@ interface Receipt {
     receiptNumber: string;
     issuedTo: string;
     phoneNumber?: string;
-    items: { description: string; amount: number }[];
+    studentId?: string;
+    items: ReceiptItem[];
     totalAmount: number;
     amountPaid: number;
     paymentMethod: 'Cash' | 'Check';
@@ -58,7 +69,8 @@ export default function RecuPage() {
         receiptNumber: '', // Will be calculated on mount or change
         issuedTo: '',
         phoneNumber: '',
-        items: [{ description: '', amount: 0 }],
+        studentId: '' as string | undefined,
+        items: [{ description: '', amount: 0 }] as ReceiptItem[],
         amountPaid: '',
         paymentMethod: 'Cash' as 'Cash' | 'Check',
         receiptType: 'Soutien' as 'Soutien' | 'Formation' | 'Other',
@@ -131,15 +143,20 @@ export default function RecuPage() {
                     const inscriptionAmount = Number(ins.amount) || 0;
                     const totalCalc = inscriptionAmount + subjectTotal;
 
-                    const subjectsItems = ins.student?.subjects
+                    const subjectsItems: ReceiptItem[] = ins.student?.subjects
                         ? Object.entries(ins.student.subjects).map(([key, value]: [string, any]) => ({
                             description: key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-                            amount: Number(value) || 0
+                            amount: Number(value) || 0,
+                            source: { type: 'subject', subjectKey: key }
                         }))
                         : [];
 
-                    const items = [
-                        { description: `${ins.type === 'SOUTIEN' ? 'Inscription Soutien' : 'Inscription Formation'}`, amount: inscriptionAmount },
+                    const items: ReceiptItem[] = [
+                        {
+                            description: `${ins.type === 'SOUTIEN' ? 'Inscription Soutien' : 'Inscription Formation'}`,
+                            amount: inscriptionAmount,
+                            source: { type: 'inscription', inscriptionId: ins.id }
+                        },
                         ...subjectsItems
                     ];
 
@@ -150,6 +167,7 @@ export default function RecuPage() {
                         receiptNumber: ins.type === 'SOUTIEN' ? `injahiSS ${String(ins.id).slice(-3)}` : `injahiFP ${String(ins.id).slice(-3)}`,
                         issuedTo: `${ins.student?.name || ''} ${ins.student?.surname || ''}`.trim() || 'Inconnu',
                         phoneNumber: ins.student?.phone || ins.student?.parentPhone || '',
+                        studentId: ins.studentId,
                         items,
                         totalAmount: totalCalc,
                         amountPaid: totalCalc,
@@ -170,15 +188,6 @@ export default function RecuPage() {
             const stored = localStorage.getItem('receipts');
             if (stored) setReceipts(JSON.parse(stored));
         }
-    };
-
-    const saveReceipts = async (updatedReceipts: Receipt[]) => {
-        // Since we are now primarily using the API for loading, 
-        // saveReceipts might want to call the API to create an inscription too.
-        // For simplicity in this step, we'll keep the localStorage fallback but focus on API data.
-        localStorage.setItem('receipts', JSON.stringify(updatedReceipts));
-        // Refresh from API to be sure
-        await loadReceipts();
     };
 
     const generateReceiptNumber = (type: 'Soutien' | 'Formation' | 'Other') => {
@@ -202,40 +211,48 @@ export default function RecuPage() {
         return `${prefix} ${String(maxNum + 1).padStart(3, '0')}`;
     };
 
-    const handleFormSubmit = (e: React.FormEvent) => {
+    const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        const receiptData: Receipt = {
-            id: editingReceipt?.id || Date.now(),
-            date: formData.date,
-            time: formData.time,
-            receiptNumber: formData.receiptNumber,
-            issuedTo: formData.issuedTo,
-            phoneNumber: formData.phoneNumber,
-            items: formData.items,
-            totalAmount,
-            amountPaid: parseFloat(formData.amountPaid) || totalAmount,
-            paymentMethod: formData.paymentMethod,
-            receiptType: formData.receiptType,
-            checkNumber: formData.checkNumber,
-            notes: formData.notes,
-        };
+        try {
+            // Each item is either tied to an inscription's amount or a student's subject
+            // price. A receipt has no storage of its own, so its montants only "stick"
+            // if we write them back to whichever record they came from.
+            for (const item of formData.items) {
+                if (item.source?.type === 'inscription') {
+                    await api.put(`/inscriptions/${item.source.inscriptionId}`, {
+                        amount: Number(item.amount) || 0,
+                    });
+                }
+            }
 
-        if (editingReceipt) {
-            const updated = receipts.map(r => r.id === editingReceipt.id ? receiptData : r);
-            saveReceipts(updated);
-        } else {
-            saveReceipts([...receipts, receiptData]);
+            const subjectItems = formData.items.filter(i => i.source?.type === 'subject');
+            if (subjectItems.length > 0 && formData.studentId) {
+                const subjects: Record<string, number> = {};
+                subjectItems.forEach(i => {
+                    subjects[(i.source as { type: 'subject'; subjectKey: string }).subjectKey] = Number(i.amount) || 0;
+                });
+                await api.put(`/students/${formData.studentId}`, { subjects });
+            }
+
+            await loadReceipts();
+            setView('list');
+            setEditingReceipt(null);
+            setFormData(initialFormState);
+        } catch (error) {
+            console.error('Error saving receipt:', error);
+            alert("Échec de l'enregistrement du reçu");
         }
-
-        setView('list');
-        setEditingReceipt(null);
-        setFormData(initialFormState);
     };
 
-    const handleDelete = (receipt: Receipt) => {
-        if (window.confirm('Êtes-vous sûr de vouloir supprimer ce reçu?')) {
-            saveReceipts(receipts.filter(r => r.id !== receipt.id));
+    const handleDelete = async (receipt: Receipt) => {
+        if (!window.confirm('Êtes-vous sûr de vouloir supprimer ce reçu?')) return;
+        try {
+            await api.delete(`/inscriptions/${receipt.id}`);
+            await loadReceipts();
+        } catch (error) {
+            console.error('Error deleting receipt:', error);
+            alert('Échec de la suppression du reçu');
         }
     };
 
@@ -465,6 +482,7 @@ export default function RecuPage() {
                             receiptNumber: receipt.receiptNumber,
                             issuedTo: receipt.issuedTo,
                             phoneNumber: receipt.phoneNumber || '',
+                            studentId: receipt.studentId,
                             items: receipt.items,
                             amountPaid: String(receipt.amountPaid),
                             paymentMethod: receipt.paymentMethod,
@@ -694,13 +712,14 @@ export default function RecuPage() {
                                                         const name = `${student.name} ${student.surname}`;
                                                         const phone = student.phone || student.parentPhone || '';
 
-                                                        let newItems = [{ description: '', amount: 0 }];
+                                                        let newItems: ReceiptItem[] = [{ description: '', amount: 0 }];
                                                         if (formData.receiptType === 'Formation') {
                                                             const formationsInscriptions = student.inscriptions?.filter((i: any) => i.type === 'FORMATION');
                                                             if (formationsInscriptions && formationsInscriptions.length > 0) {
                                                                 newItems = formationsInscriptions.map((i: any) => ({
                                                                     description: `Formation: ${i.category || 'N/A'}`,
-                                                                    amount: i.amount || 0
+                                                                    amount: i.amount || 0,
+                                                                    source: { type: 'inscription', inscriptionId: i.id }
                                                                 }));
                                                             }
                                                         } else if (formData.receiptType === 'Soutien') {
@@ -708,7 +727,8 @@ export default function RecuPage() {
                                                             if (soutienInscriptions && soutienInscriptions.length > 0) {
                                                                 newItems = soutienInscriptions.map((i: any) => ({
                                                                     description: `Soutien: ${i.category || 'N/A'}`,
-                                                                    amount: i.amount || 0
+                                                                    amount: i.amount || 0,
+                                                                    source: { type: 'inscription', inscriptionId: i.id }
                                                                 }));
                                                             }
                                                         }
@@ -719,6 +739,7 @@ export default function RecuPage() {
                                                             ...formData,
                                                             issuedTo: name,
                                                             phoneNumber: phone,
+                                                            studentId: student.id,
                                                             items: newItems,
                                                             amountPaid: total > 0 ? String(total) : ''
                                                         });
