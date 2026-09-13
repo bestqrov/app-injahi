@@ -284,12 +284,15 @@ export default function RecuPage() {
 
                 const delta = totalAmount - alreadyRecorded;
                 if (Math.abs(delta) > 0.001) {
+                    const label = editingReceipt
+                        ? `Modification du reçu ${formData.receiptNumber}${delta < 0 ? ' (correction à la baisse)' : ''}`
+                        : `Reçu ${formData.receiptNumber}`;
                     await api.post('/payments', {
                         studentId: formData.studentId,
                         amount: delta,
                         method: formData.paymentMethod === 'Cash' ? 'CASH' : 'CHECK',
                         date: formData.date,
-                        note: `${marker} Reçu ${formData.receiptNumber}`,
+                        note: `${marker}${label}`,
                     });
                 }
             }

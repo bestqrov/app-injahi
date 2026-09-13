@@ -104,6 +104,78 @@ export default function StudentsPage() {
         setHistoryStudent(null);
     };
 
+    // Reconciliation payments carry an internal "[recu:TYPE:studentId]" tag used
+    // to match them up on the next save — strip it before showing to a human.
+    const formatPaymentNote = (note?: string) => {
+        if (!note) return '—';
+        return note.replace(/^\[recu:[^\]]*\]\s*/, '') || '—';
+    };
+
+    const sortedHistoryPayments = (historyStudent?.payments || [])
+        .slice()
+        .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    const handleExportHistoryPdf = () => {
+        if (!historyStudent) return;
+        const printWindow = window.open('', '_blank', 'width=800,height=600');
+        if (!printWindow) return;
+
+        const rows = sortedHistoryPayments.map((p: any) => `
+            <tr>
+                <td>${historyStudent.name} ${historyStudent.surname}</td>
+                <td>${new Date(p.date).toLocaleDateString('fr-FR')}</td>
+                <td>${Number(p.amount).toFixed(2)} MAD</td>
+                <td>${p.method === 'CASH' ? 'Espèces' : p.method === 'CHECK' ? 'Chèque' : p.method}</td>
+                <td>${formatPaymentNote(p.note)}</td>
+            </tr>
+        `).join('');
+
+        const total = sortedHistoryPayments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
+
+        printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Historique des paiements - ${historyStudent.name} ${historyStudent.surname}</title>
+                <style>
+                    body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+                    h1 { font-size: 18px; margin-bottom: 4px; }
+                    p.sub { color: #64748b; margin-top: 0; margin-bottom: 20px; }
+                    table { width: 100%; border-collapse: collapse; }
+                    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 13px; }
+                    th { background: #f1f5f9; }
+                    tfoot td { font-weight: bold; background: #f8fafc; }
+                </style>
+            </head>
+            <body>
+                <h1>Historique des paiements</h1>
+                <p class="sub">${historyStudent.name} ${historyStudent.surname}</p>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nom</th>
+                            <th>Date</th>
+                            <th>Montant</th>
+                            <th>Mode</th>
+                            <th>Explication</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="2">Total</td>
+                            <td colspan="3">${total.toFixed(2)} MAD</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </body>
+            </html>
+        `);
+        printWindow.document.close();
+        printWindow.focus();
+        setTimeout(() => printWindow.print(), 250);
+    };
+
     const handleCloseAddView = () => {
         setIsAddMode(false);
         setEditingStudent(null);
@@ -449,7 +521,7 @@ export default function StudentsPage() {
             {/* Payment History Modal */}
             {isHistoryModalOpen && (
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg max-h-[85vh] flex flex-col">
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col">
                         <div className="p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
                             <div>
                                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -461,56 +533,73 @@ export default function StudentsPage() {
                                     </p>
                                 )}
                             </div>
-                            <button
-                                onClick={handleCloseHistory}
-                                className="text-slate-400 hover:text-slate-600 transition-colors"
-                            >
-                                <X size={22} />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                {sortedHistoryPayments.length > 0 && (
+                                    <button
+                                        onClick={handleExportHistoryPdf}
+                                        className="flex items-center gap-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg text-sm font-semibold transition-colors"
+                                    >
+                                        <FileText size={16} />
+                                        Exporter en PDF
+                                    </button>
+                                )}
+                                <button
+                                    onClick={handleCloseHistory}
+                                    className="text-slate-400 hover:text-slate-600 transition-colors"
+                                >
+                                    <X size={22} />
+                                </button>
+                            </div>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto p-6">
+                        <div className="flex-1 overflow-auto p-6">
                             {isLoadingHistory ? (
                                 <div className="flex justify-center items-center gap-3 py-12 text-slate-500">
                                     <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
                                     Chargement...
                                 </div>
-                            ) : !historyStudent?.payments || historyStudent.payments.length === 0 ? (
+                            ) : sortedHistoryPayments.length === 0 ? (
                                 <div className="text-center py-12 text-slate-400">
                                     <Wallet size={40} className="mx-auto mb-3 opacity-50" />
                                     <p className="font-medium">Aucun paiement enregistré</p>
                                 </div>
                             ) : (
-                                <div className="space-y-3">
-                                    {[...historyStudent.payments]
-                                        .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                                        .map((payment: any) => (
-                                            <div
-                                                key={payment.id}
-                                                className="flex items-center justify-between p-4 border border-slate-100 dark:border-slate-700 rounded-xl"
-                                            >
-                                                <div>
-                                                    <p className="font-bold text-slate-800 dark:text-white">
-                                                        {Number(payment.amount).toFixed(2)} MAD
-                                                    </p>
-                                                    <p className="text-xs text-slate-500 mt-0.5">
-                                                        {new Date(payment.date).toLocaleDateString('fr-FR')} · {payment.method === 'CASH' ? 'Espèces' : payment.method === 'CHECK' ? 'Chèque' : payment.method}
-                                                    </p>
-                                                    {payment.note && (
-                                                        <p className="text-xs text-slate-400 mt-1">{payment.note}</p>
-                                                    )}
-                                                </div>
-                                            </div>
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-slate-50 dark:bg-slate-900/50 text-slate-500 font-bold text-xs uppercase tracking-wider">
+                                        <tr>
+                                            <th className="px-3 py-2 rounded-l-lg">Date</th>
+                                            <th className="px-3 py-2">Montant</th>
+                                            <th className="px-3 py-2">Mode</th>
+                                            <th className="px-3 py-2 rounded-r-lg">Explication</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                                        {sortedHistoryPayments.map((payment: any) => (
+                                            <tr key={payment.id}>
+                                                <td className="px-3 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                                                    {new Date(payment.date).toLocaleDateString('fr-FR')}
+                                                </td>
+                                                <td className="px-3 py-3 font-bold text-slate-800 dark:text-white whitespace-nowrap">
+                                                    {Number(payment.amount).toFixed(2)} MAD
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                                    {payment.method === 'CASH' ? 'Espèces' : payment.method === 'CHECK' ? 'Chèque' : payment.method}
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-500 dark:text-slate-400">
+                                                    {formatPaymentNote(payment.note)}
+                                                </td>
+                                            </tr>
                                         ))}
-                                </div>
+                                    </tbody>
+                                </table>
                             )}
                         </div>
 
-                        {historyStudent?.payments?.length > 0 && (
+                        {sortedHistoryPayments.length > 0 && (
                             <div className="p-6 border-t border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-900/40 rounded-b-2xl">
                                 <span className="font-semibold text-slate-600 dark:text-slate-300">Total payé</span>
                                 <span className="text-xl font-black text-emerald-600">
-                                    {historyStudent.payments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0).toFixed(2)} MAD
+                                    {sortedHistoryPayments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0).toFixed(2)} MAD
                                 </span>
                             </div>
                         )}
