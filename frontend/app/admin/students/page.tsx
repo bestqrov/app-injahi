@@ -22,15 +22,19 @@ import {
     History,
     X,
     Wallet,
-    PlusCircle
+    PlusCircle,
+    Printer
 } from 'lucide-react';
 import { getStudents, getStudentById, deleteStudent } from '@/lib/services/students';
 import { createPayment } from '@/lib/services/payments';
 import { groupsService } from '@/lib/services/groups'; // Adjust path if needed
 import AddStudentForm from '@/components/forms/AddStudentForm'; // Adjust path
 import StudentGroupModal from '@/components/StudentGroupModal'; // Adjust path
+import { useSchoolProfile } from '@/hooks/useSchoolProfile';
+import { printPaymentReceipt } from '@/lib/printPaymentReceipt';
 
 export default function StudentsPage() {
+    const { profile: schoolProfile } = useSchoolProfile();
     const [students, setStudents] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -117,7 +121,7 @@ export default function StudentsPage() {
 
         setIsAddingPayment(true);
         try {
-            await createPayment({
+            const payment = await createPayment({
                 studentId: historyStudent.id,
                 amount,
                 method: newPayment.method,
@@ -128,6 +132,7 @@ export default function StudentsPage() {
             setHistoryStudent(full);
             setNewPayment({ date: new Date().toISOString().slice(0, 10), amount: '', method: 'CASH', note: '' });
             setShowAddPaymentForm(false);
+            printPaymentReceipt(payment, historyStudent, schoolProfile);
         } catch (error) {
             console.error('Failed to add payment:', error);
             alert("Échec de l'enregistrement du paiement");
@@ -676,7 +681,8 @@ export default function StudentsPage() {
                                             <th className="px-3 py-2 rounded-l-lg">Date</th>
                                             <th className="px-3 py-2">Montant</th>
                                             <th className="px-3 py-2">Mode</th>
-                                            <th className="px-3 py-2 rounded-r-lg">Explication</th>
+                                            <th className="px-3 py-2">Explication</th>
+                                            <th className="px-3 py-2 rounded-r-lg text-right">Reçu</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
@@ -693,6 +699,15 @@ export default function StudentsPage() {
                                                 </td>
                                                 <td className="px-3 py-3 text-slate-500 dark:text-slate-400">
                                                     {formatPaymentNote(payment.note)}
+                                                </td>
+                                                <td className="px-3 py-3 text-right">
+                                                    <button
+                                                        onClick={() => printPaymentReceipt(payment, historyStudent, schoolProfile)}
+                                                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
+                                                        title="Imprimer le reçu"
+                                                    >
+                                                        <Printer size={16} />
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))}
