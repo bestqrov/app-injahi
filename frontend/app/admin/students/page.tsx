@@ -18,9 +18,12 @@ import {
     User as UserIcon,
     Shield,
     Calendar,
-    ArrowRight
+    ArrowRight,
+    History,
+    X,
+    Wallet
 } from 'lucide-react';
-import { getStudents, deleteStudent } from '@/lib/services/students';
+import { getStudents, getStudentById, deleteStudent } from '@/lib/services/students';
 import { groupsService } from '@/lib/services/groups'; // Adjust path if needed
 import AddStudentForm from '@/components/forms/AddStudentForm'; // Adjust path
 import StudentGroupModal from '@/components/StudentGroupModal'; // Adjust path
@@ -39,6 +42,11 @@ export default function StudentsPage() {
     // Group Modal State (Keeping as modal for now)
     const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
     const [selectedStudentForGroup, setSelectedStudentForGroup] = useState<any>(null);
+
+    // Payment History Modal State
+    const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+    const [historyStudent, setHistoryStudent] = useState<any>(null);
+    const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
     useEffect(() => {
         fetchStudents();
@@ -75,6 +83,25 @@ export default function StudentsPage() {
     const handleOpenGroupModal = (student: any) => {
         setSelectedStudentForGroup(student);
         setIsGroupModalOpen(true);
+    };
+
+    const handleOpenHistory = async (student: any) => {
+        setIsHistoryModalOpen(true);
+        setIsLoadingHistory(true);
+        try {
+            const full = await getStudentById(student.id);
+            setHistoryStudent(full);
+        } catch (error) {
+            console.error('Failed to fetch payment history:', error);
+            setHistoryStudent(student);
+        } finally {
+            setIsLoadingHistory(false);
+        }
+    };
+
+    const handleCloseHistory = () => {
+        setIsHistoryModalOpen(false);
+        setHistoryStudent(null);
     };
 
     const handleCloseAddView = () => {
@@ -342,6 +369,13 @@ export default function StudentsPage() {
                                             <td className="px-6 py-5 text-right">
                                                 <div className="flex justify-end gap-1.5 group-hover:translate-x-[-4px] transition-transform">
                                                     <button
+                                                        onClick={() => handleOpenHistory(student)}
+                                                        className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-xl transition-all"
+                                                        title="Historique des paiements"
+                                                    >
+                                                        <History size={18} />
+                                                    </button>
+                                                    <button
                                                         onClick={() => handleOpenGroupModal(student)}
                                                         className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl transition-all"
                                                         title="Assigner au groupe"
@@ -410,6 +444,78 @@ export default function StudentsPage() {
                     onClose={() => setIsGroupModalOpen(false)}
                     student={selectedStudentForGroup}
                 />
+            )}
+
+            {/* Payment History Modal */}
+            {isHistoryModalOpen && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg max-h-[85vh] flex flex-col">
+                        <div className="p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
+                            <div>
+                                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                                    Historique des paiements
+                                </h2>
+                                {historyStudent && (
+                                    <p className="text-sm text-slate-500 mt-0.5">
+                                        {historyStudent.name} {historyStudent.surname}
+                                    </p>
+                                )}
+                            </div>
+                            <button
+                                onClick={handleCloseHistory}
+                                className="text-slate-400 hover:text-slate-600 transition-colors"
+                            >
+                                <X size={22} />
+                            </button>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-6">
+                            {isLoadingHistory ? (
+                                <div className="flex justify-center items-center gap-3 py-12 text-slate-500">
+                                    <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                                    Chargement...
+                                </div>
+                            ) : !historyStudent?.payments || historyStudent.payments.length === 0 ? (
+                                <div className="text-center py-12 text-slate-400">
+                                    <Wallet size={40} className="mx-auto mb-3 opacity-50" />
+                                    <p className="font-medium">Aucun paiement enregistré</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {[...historyStudent.payments]
+                                        .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                                        .map((payment: any) => (
+                                            <div
+                                                key={payment.id}
+                                                className="flex items-center justify-between p-4 border border-slate-100 dark:border-slate-700 rounded-xl"
+                                            >
+                                                <div>
+                                                    <p className="font-bold text-slate-800 dark:text-white">
+                                                        {Number(payment.amount).toFixed(2)} MAD
+                                                    </p>
+                                                    <p className="text-xs text-slate-500 mt-0.5">
+                                                        {new Date(payment.date).toLocaleDateString('fr-FR')} · {payment.method === 'CASH' ? 'Espèces' : payment.method === 'CHECK' ? 'Chèque' : payment.method}
+                                                    </p>
+                                                    {payment.note && (
+                                                        <p className="text-xs text-slate-400 mt-1">{payment.note}</p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {historyStudent?.payments?.length > 0 && (
+                            <div className="p-6 border-t border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-900/40 rounded-b-2xl">
+                                <span className="font-semibold text-slate-600 dark:text-slate-300">Total payé</span>
+                                <span className="text-xl font-black text-emerald-600">
+                                    {historyStudent.payments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0).toFixed(2)} MAD
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                </div>
             )}
         </div>
     );

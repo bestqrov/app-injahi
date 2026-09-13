@@ -261,6 +261,20 @@ export default function RecuPage() {
                 await api.put(`/students/${formData.studentId}`, { subjects });
             }
 
+            // A matière added on the receipt is money the client is paying right now,
+            // so it must also be recorded as a payment — otherwise it never shows up
+            // in the student's payment history or on the Documents "paiement" table.
+            const newAmount = newSubjectItems.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
+            if (formData.studentId && newAmount > 0) {
+                await api.post('/payments', {
+                    studentId: formData.studentId,
+                    amount: newAmount,
+                    method: formData.paymentMethod === 'Cash' ? 'CASH' : 'CHECK',
+                    date: formData.date,
+                    note: `Reçu ${formData.receiptNumber} — ${newSubjectItems.map(i => i.description).join(', ')}`,
+                });
+            }
+
             await loadReceipts();
             setView('list');
             setEditingReceipt(null);

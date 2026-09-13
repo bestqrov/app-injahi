@@ -6,16 +6,21 @@ import { roleMiddleware } from '../../middlewares/role.middleware';
 
 const router = Router();
 
-// All routes require authentication and ADMIN role
 router.use(authMiddleware);
-router.use(roleMiddleware('ADMIN')); // Ensure this line exists as viewed
+
+// Recording a student payment (e.g. from a reçu) is also part of the
+// secretary's workflow, mirroring inscription creation which already
+// implicitly creates a payment.
+router.post('/', roleMiddleware('ADMIN', 'SECRETARY'), create);
+
+// Everything else (salary management, listing/analytics) stays ADMIN-only
+router.use(roleMiddleware('ADMIN'));
 
 router.post('/salary/generate', generateSalaries); // Batch-generate monthly salary records
 router.get('/salary', listSalaries);
 router.patch('/salary/:id/pay', paySalary);
 router.delete('/salary/:id', deleteSalary);
 router.post('/salary', createSalary); // New endpoint for salary payments
-router.post('/', create);
 router.get('/', getAll);
 router.get('/analytics', getAnalytics);
 router.get('/:id', getById);
