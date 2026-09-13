@@ -261,18 +261,37 @@ export default function RecuPage() {
                 await api.put(`/students/${formData.studentId}`, { subjects });
             }
 
-            // A matière added on the receipt is money the client is paying right now,
-            // so it must also be recorded as a payment — otherwise it never shows up
-            // in the student's payment history or on the Documents "paiement" table.
-            const newAmount = newSubjectItems.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
-            if (formData.studentId && newAmount > 0) {
-                await api.post('/payments', {
-                    studentId: formData.studentId,
-                    amount: newAmount,
-                    method: formData.paymentMethod === 'Cash' ? 'CASH' : 'CHECK',
-                    date: formData.date,
-                    note: `Reçu ${formData.receiptNumber} — ${newSubjectItems.map(i => i.description).join(', ')}`,
-                });
+            // The receipt total only lives in Inscription.amount + Student.subjects —
+            // neither of which is a Payment. So "montant payé" and the payment
+            // history/Documents page could silently drift apart from what the
+            // receipt actually shows. Reconcile: make sure the payments already
+            // recorded for this receipt (tagged by student + type) add up to
+            // exactly this receipt's total, topping up (or correcting down) with
+            // one adjustment payment for the difference.
+            if (formData.studentId) {
+                const marker = `[recu:${formData.receiptType}:${formData.studentId}]`;
+                // Inscription creation already auto-records one payment for the
+                // registration fee (note: "Paiement pour inscription: TYPE - ...").
+                // Fold that into the baseline too, so the very first reconciliation
+                // only tops up what's genuinely missing (e.g. subjects that were
+                // never paid) instead of double-counting the registration fee.
+                const legacyPrefix = `Paiement pour inscription: ${formData.receiptType === 'Soutien' ? 'SOUTIEN' : formData.receiptType === 'Formation' ? 'FORMATION' : ''}`;
+                const freshStudent = await api.get(`/students/${formData.studentId}`);
+                const existingPayments: any[] = freshStudent.data?.data?.payments || [];
+                const alreadyRecorded = existingPayments
+                    .filter(p => typeof p.note === 'string' && (p.note.startsWith(marker) || (legacyPrefix && p.note.startsWith(legacyPrefix))))
+                    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+                const delta = totalAmount - alreadyRecorded;
+                if (Math.abs(delta) > 0.001) {
+                    await api.post('/payments', {
+                        studentId: formData.studentId,
+                        amount: delta,
+                        method: formData.paymentMethod === 'Cash' ? 'CASH' : 'CHECK',
+                        date: formData.date,
+                        note: `${marker} Reçu ${formData.receiptNumber}`,
+                    });
+                }
             }
 
             await loadReceipts();
