@@ -19,9 +19,11 @@ import {
     History,
     X,
     Wallet,
-    FileText
+    FileText,
+    PlusCircle
 } from 'lucide-react';
 import { getStudents, getStudentById } from '@/lib/services/students';
+import { createPayment } from '@/lib/services/payments';
 import AddStudentForm from '@/components/forms/AddStudentForm';
 
 export default function SecretaryStudentsPage() {
@@ -35,6 +37,14 @@ export default function SecretaryStudentsPage() {
     const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
     const [historyStudent, setHistoryStudent] = useState<any>(null);
     const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+    const [showAddPaymentForm, setShowAddPaymentForm] = useState(false);
+    const [isAddingPayment, setIsAddingPayment] = useState(false);
+    const [newPayment, setNewPayment] = useState({
+        date: new Date().toISOString().slice(0, 10),
+        amount: '',
+        method: 'CASH' as 'CASH' | 'CHECK',
+        note: '',
+    });
 
     useEffect(() => {
         fetchStudents();
@@ -84,6 +94,35 @@ export default function SecretaryStudentsPage() {
     const handleCloseHistory = () => {
         setIsHistoryModalOpen(false);
         setHistoryStudent(null);
+        setShowAddPaymentForm(false);
+        setNewPayment({ date: new Date().toISOString().slice(0, 10), amount: '', method: 'CASH', note: '' });
+    };
+
+    const handleAddPayment = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!historyStudent) return;
+        const amount = parseFloat(newPayment.amount);
+        if (!amount || amount <= 0) return;
+
+        setIsAddingPayment(true);
+        try {
+            await createPayment({
+                studentId: historyStudent.id,
+                amount,
+                method: newPayment.method,
+                date: newPayment.date,
+                note: newPayment.note.trim() || undefined,
+            });
+            const full = await getStudentById(historyStudent.id);
+            setHistoryStudent(full);
+            setNewPayment({ date: new Date().toISOString().slice(0, 10), amount: '', method: 'CASH', note: '' });
+            setShowAddPaymentForm(false);
+        } catch (error) {
+            console.error('Failed to add payment:', error);
+            alert("Échec de l'enregistrement du paiement");
+        } finally {
+            setIsAddingPayment(false);
+        }
     };
 
     // Reconciliation payments carry an internal "[recu:TYPE:studentId]" tag used
@@ -423,6 +462,13 @@ export default function SecretaryStudentsPage() {
                                 )}
                             </div>
                             <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => setShowAddPaymentForm(v => !v)}
+                                    className="flex items-center gap-2 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg text-sm font-semibold transition-colors"
+                                >
+                                    <PlusCircle size={16} />
+                                    Ajouter un paiement
+                                </button>
                                 {sortedHistoryPayments.length > 0 && (
                                     <button
                                         onClick={handleExportHistoryPdf}
@@ -440,6 +486,66 @@ export default function SecretaryStudentsPage() {
                                 </button>
                             </div>
                         </div>
+
+                        {showAddPaymentForm && (
+                            <form
+                                onSubmit={handleAddPayment}
+                                className="p-6 border-b border-slate-100 bg-emerald-50/50 grid grid-cols-2 sm:grid-cols-4 gap-3 items-end"
+                            >
+                                <div className="col-span-1">
+                                    <label className="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+                                    <input
+                                        type="date"
+                                        required
+                                        value={newPayment.date}
+                                        onChange={(e) => setNewPayment(p => ({ ...p, date: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                    />
+                                </div>
+                                <div className="col-span-1">
+                                    <label className="block text-xs font-semibold text-slate-600 mb-1">Montant (MAD)</label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        required
+                                        placeholder="0.00"
+                                        value={newPayment.amount}
+                                        onChange={(e) => setNewPayment(p => ({ ...p, amount: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                    />
+                                </div>
+                                <div className="col-span-1">
+                                    <label className="block text-xs font-semibold text-slate-600 mb-1">Mode</label>
+                                    <select
+                                        value={newPayment.method}
+                                        onChange={(e) => setNewPayment(p => ({ ...p, method: e.target.value as 'CASH' | 'CHECK' }))}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                    >
+                                        <option value="CASH">Espèces</option>
+                                        <option value="CHECK">Chèque</option>
+                                    </select>
+                                </div>
+                                <div className="col-span-1">
+                                    <label className="block text-xs font-semibold text-slate-600 mb-1">Explication</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Ex: Paiement mensuel Mars"
+                                        value={newPayment.note}
+                                        onChange={(e) => setNewPayment(p => ({ ...p, note: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                    />
+                                </div>
+                                <div className="col-span-2 sm:col-span-4 flex justify-end">
+                                    <button
+                                        type="submit"
+                                        disabled={isAddingPayment}
+                                        className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold transition-colors disabled:opacity-50"
+                                    >
+                                        {isAddingPayment ? 'Enregistrement...' : 'Enregistrer le paiement'}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
 
                         <div className="flex-1 overflow-auto p-6">
                             {isLoadingHistory ? (
