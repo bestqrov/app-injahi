@@ -211,6 +211,21 @@ export default function RecuPage() {
         return `${prefix} ${String(maxNum + 1).padStart(3, '0')}`;
     };
 
+    const subjectKeyFromDescription = (description: string, taken: Set<string>) => {
+        const base = description
+            .normalize('NFD').replace(/[̀-ͯ]/g, '')
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '') || 'matiere';
+
+        let key = base;
+        let n = 1;
+        while (taken.has(key)) key = `${base}_${n++}`;
+        taken.add(key);
+        return key;
+    };
+
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
@@ -227,10 +242,21 @@ export default function RecuPage() {
             }
 
             const subjectItems = formData.items.filter(i => i.source?.type === 'subject');
-            if (subjectItems.length > 0 && formData.studentId) {
+            // Rows added via "Ajouter un article" (a new matière) have no source yet —
+            // they need to become new keys in the student's subjects map to be saved.
+            const newSubjectItems = formData.items.filter(i => !i.source && i.description.trim());
+
+            if (formData.studentId && (subjectItems.length > 0 || newSubjectItems.length > 0)) {
                 const subjects: Record<string, number> = {};
+                const usedKeys = new Set<string>();
                 subjectItems.forEach(i => {
-                    subjects[(i.source as { type: 'subject'; subjectKey: string }).subjectKey] = Number(i.amount) || 0;
+                    const key = (i.source as { type: 'subject'; subjectKey: string }).subjectKey;
+                    usedKeys.add(key);
+                    subjects[key] = Number(i.amount) || 0;
+                });
+                newSubjectItems.forEach(i => {
+                    const key = subjectKeyFromDescription(i.description, usedKeys);
+                    subjects[key] = Number(i.amount) || 0;
                 });
                 await api.put(`/students/${formData.studentId}`, { subjects });
             }
