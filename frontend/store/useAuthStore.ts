@@ -38,7 +38,10 @@ if (typeof window !== 'undefined') {
 export const useAuthStore = create<AuthState>((set, get) => ({
     user: null,
     accessToken: _accessToken,
-    loading: false,
+    // If a token is already stored, we still need to verify it via getMe()
+    // before we know whether the user is authenticated — start in a loading
+    // state so route guards wait instead of redirecting to /login too early.
+    loading: !!_accessToken,
     setUser: (u) => set({ user: u }),
     setAccessToken: (t) => { setAccessToken(t); set({ accessToken: t }); },
     login: async (email, password) => {
@@ -85,6 +88,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             console.error('Failed to fetch user profile:', err);
             // If fetching profile fails (e.g. 401), logout
             get().logout();
+        } finally {
+            set({ loading: false });
         }
     }
 }));
