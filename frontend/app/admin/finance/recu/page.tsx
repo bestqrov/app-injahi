@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import Button from '@/components/Button';
+import { printSoutienReceipt } from '@/lib/printSoutienReceipt';
 import {
     PlusCircle,
     Edit,
@@ -319,6 +320,10 @@ export default function RecuPage() {
     };
 
     const handlePrint = (receipt: Receipt) => {
+        if (receipt.receiptType === 'Soutien') {
+            printSoutienReceipt(receipt, schoolProfile);
+            return;
+        }
         const printWindow = window.open('', '_blank', 'width=800,height=600');
         if (!printWindow) return;
 

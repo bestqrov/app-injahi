@@ -19,6 +19,7 @@ import {
     FileText
 } from 'lucide-react';
 import Button from '@/components/Button';
+import { printSoutienReceipt } from '@/lib/printSoutienReceipt';
 
 interface Receipt {
     id: number;
@@ -196,6 +197,10 @@ export default function SecretaryRecuPage() {
     };
 
     const handlePrint = (receipt: Receipt) => {
+        if (receipt.receiptType === 'Soutien') {
+            printSoutienReceipt(receipt, schoolProfile);
+            return;
+        }
         const thermalText = formatThermalReceipt(receipt, 42); // use 42 chars for 72mm
 
         const printWindow = window.open('', '_blank', 'width=400,height=600');
