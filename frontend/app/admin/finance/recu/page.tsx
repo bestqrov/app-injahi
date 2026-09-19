@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import Button from '@/components/Button';
-import { printSoutienReceipt } from '@/lib/printSoutienReceipt';
+import { printSoutienReceipt, buildSoutienReceiptHtml } from '@/lib/printSoutienReceipt';
 import {
     PlusCircle,
     Edit,
@@ -1054,7 +1054,7 @@ export default function RecuPage() {
                 {/* View Receipt Modal */}
                 {viewingReceipt && (
                     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-                        <div className="bg-white rounded-lg shadow-2xl max-w-md w-full overflow-hidden flex flex-col max-h-[90vh]">
+                        <div className={`bg-white rounded-lg shadow-2xl w-full overflow-hidden flex flex-col max-h-[90vh] ${viewingReceipt.receiptType === 'Soutien' ? 'max-w-4xl' : 'max-w-md'}`}>
                             <div className="flex justify-between items-center p-4 border-b">
                                 <h2 className="text-lg font-bold text-gray-900">Aperçu du Reçu</h2>
                                 <button onClick={() => setViewingReceipt(null)} className="text-gray-400 hover:text-gray-600">
@@ -1062,67 +1062,77 @@ export default function RecuPage() {
                                 </button>
                             </div>
 
-                            <div className="overflow-y-auto p-8 bg-gray-100 flex justify-center">
-                                <div className="bg-white p-4 shadow-sm text-black font-mono text-sm w-[300px]" style={{ fontFamily: '"Courier New", Courier, monospace' }}>
-                                    <div className="flex items-center gap-2 mb-4">
-                                        {schoolProfile.logo && (
-                                            <img src={schoolProfile.logo} alt="Logo" className="w-12 h-12 object-contain" />
-                                        )}
-                                        <div className="flex-1 text-center">
-                                            <div className="font-bold mb-1">{schoolProfile.schoolName}</div>
-                                            <div className="text-xs mb-1">{schoolProfile.address}</div>
-                                            <div className="text-xs">Tel: {schoolProfile.phone}</div>
-                                        </div>
-                                    </div>
-
-                                    <div className="text-center font-bold text-base mb-0">Reçu de {viewingReceipt.receiptType}</div>
-
-                                    <div className="border-b border-dashed border-black my-2"></div>
-
-                                    <div className="flex justify-between text-xs">
-                                        <span>Date: {new Date(viewingReceipt.date).toLocaleDateString('fr-FR')}</span>
-                                        <span>No: {String(viewingReceipt.receiptNumber).replace(/.*\s/, '')}</span>
-                                    </div>
-
-                                    <div className="border-b border-dashed border-black my-2"></div>
-
-                                    <div className="text-xs space-y-1">
-                                        <div>Client: {viewingReceipt.issuedTo}</div>
-                                        <div>Paiement: {viewingReceipt.paymentMethod}</div>
-                                        {viewingReceipt.paymentMethod === 'Check' && viewingReceipt.checkNumber && (
-                                            <div>Chèque No: {viewingReceipt.checkNumber}</div>
-                                        )}
-                                    </div>
-
-                                    <div className="border-b border-dashed border-black my-2"></div>
-
-                                    <div className="flex justify-between font-bold text-xs mb-1">
-                                        <span>Description</span>
-                                        <span>Montant</span>
-                                    </div>
-                                    <div className="border-b border-dashed border-black mb-2"></div>
-
-                                    <div className="space-y-1 mb-2">
-                                        {viewingReceipt.items.map((item, i) => (
-                                            <div key={i} className="flex justify-between text-xs">
-                                                <span>{item.description}</span>
-                                                <span>{item.amount.toFixed(2)} MAD</span>
-                                            </div>
-                                        ))}
-                                    </div>
-
-                                    <div className="border-b border-dashed border-black my-2"></div>
-
-                                    <div className="text-xs space-y-1">
-                                        <div className="flex justify-between">
-                                            <span>Total:</span>
-                                            <span className="font-bold">{viewingReceipt.totalAmount.toFixed(2)} MAD</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="text-center text-xs mt-6 mb-2">Merci pour votre paiement!</div>
+                            {viewingReceipt.receiptType === 'Soutien' ? (
+                                <div className="overflow-auto p-4 bg-gray-100">
+                                    <iframe
+                                        title="Aperçu du reçu"
+                                        srcDoc={buildSoutienReceiptHtml(viewingReceipt, schoolProfile)}
+                                        style={{ width: '794px', height: '559px', border: 0, background: '#fff' }}
+                                    />
                                 </div>
-                            </div>
+                            ) : (
+                                <div className="overflow-y-auto p-8 bg-gray-100 flex justify-center">
+                                    <div className="bg-white p-4 shadow-sm text-black font-mono text-sm w-[300px]" style={{ fontFamily: '"Courier New", Courier, monospace' }}>
+                                        <div className="flex items-center gap-2 mb-4">
+                                            {schoolProfile.logo && (
+                                                <img src={schoolProfile.logo} alt="Logo" className="w-12 h-12 object-contain" />
+                                            )}
+                                            <div className="flex-1 text-center">
+                                                <div className="font-bold mb-1">{schoolProfile.schoolName}</div>
+                                                <div className="text-xs mb-1">{schoolProfile.address}</div>
+                                                <div className="text-xs">Tel: {schoolProfile.phone}</div>
+                                            </div>
+                                        </div>
+
+                                        <div className="text-center font-bold text-base mb-0">Reçu de {viewingReceipt.receiptType}</div>
+
+                                        <div className="border-b border-dashed border-black my-2"></div>
+
+                                        <div className="flex justify-between text-xs">
+                                            <span>Date: {new Date(viewingReceipt.date).toLocaleDateString('fr-FR')}</span>
+                                            <span>No: {String(viewingReceipt.receiptNumber).replace(/.*\s/, '')}</span>
+                                        </div>
+
+                                        <div className="border-b border-dashed border-black my-2"></div>
+
+                                        <div className="text-xs space-y-1">
+                                            <div>Client: {viewingReceipt.issuedTo}</div>
+                                            <div>Paiement: {viewingReceipt.paymentMethod}</div>
+                                            {viewingReceipt.paymentMethod === 'Check' && viewingReceipt.checkNumber && (
+                                                <div>Chèque No: {viewingReceipt.checkNumber}</div>
+                                            )}
+                                        </div>
+
+                                        <div className="border-b border-dashed border-black my-2"></div>
+
+                                        <div className="flex justify-between font-bold text-xs mb-1">
+                                            <span>Description</span>
+                                            <span>Montant</span>
+                                        </div>
+                                        <div className="border-b border-dashed border-black mb-2"></div>
+
+                                        <div className="space-y-1 mb-2">
+                                            {viewingReceipt.items.map((item, i) => (
+                                                <div key={i} className="flex justify-between text-xs">
+                                                    <span>{item.description}</span>
+                                                    <span>{item.amount.toFixed(2)} MAD</span>
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        <div className="border-b border-dashed border-black my-2"></div>
+
+                                        <div className="text-xs space-y-1">
+                                            <div className="flex justify-between">
+                                                <span>Total:</span>
+                                                <span className="font-bold">{viewingReceipt.totalAmount.toFixed(2)} MAD</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="text-center text-xs mt-6 mb-2">Merci pour votre paiement!</div>
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="p-4 border-t bg-gray-50 flex gap-3">
                                 <button

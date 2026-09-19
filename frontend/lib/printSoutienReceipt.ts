@@ -52,10 +52,7 @@ const FLAGS = [
     { label: 'Espagnol', bg: 'linear-gradient(#c8102e 25%,#f2c200 25% 75%,#c8102e 75%)' },
 ];
 
-export function printSoutienReceipt(receipt: SoutienReceiptData, profile: SoutienSchoolProfile) {
-    const printWindow = window.open('', '_blank', 'width=1000,height=720');
-    if (!printWindow) return;
-
+export function buildSoutienReceiptHtml(receipt: SoutienReceiptData, profile: SoutienSchoolProfile): string {
     const schoolName = esc(profile.schoolName || 'INSTITUT INJAHI');
     const address = esc(profile.address || 'Ouarzazate, Maroc');
     const phone = esc(profile.phone || '0639 728 327');
@@ -76,7 +73,7 @@ export function printSoutienReceipt(receipt: SoutienReceiptData, profile: Soutie
 
     const flags = FLAGS.map(f => `<span class="lang"><i style="background:${f.bg}"></i>${f.label}</span>`).join('');
 
-    printWindow.document.write(`<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
@@ -191,8 +188,14 @@ export function printSoutienReceipt(receipt: SoutienReceiptData, profile: Soutie
     <div class="footer"></div>
 </div>
 </body>
-</html>`);
+</html>`;
+}
 
+export function printSoutienReceipt(receipt: SoutienReceiptData, profile: SoutienSchoolProfile) {
+    const printWindow = window.open('', '_blank', 'width=1000,height=720');
+    if (!printWindow) return;
+
+    printWindow.document.write(buildSoutienReceiptHtml(receipt, profile));
     printWindow.document.close();
     printWindow.focus();
     setTimeout(() => printWindow.print(), 400);
