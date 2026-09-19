@@ -6,6 +6,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import api from '@/lib/api';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
+import { printSoutienReceipt } from '@/lib/printSoutienReceipt';
 import {
     Save,
     Printer,
@@ -179,91 +180,33 @@ export default function SoutienInscriptionForm({ onSuccess, onSuccessRedirect }:
     const handlePrint = () => {
         if (!lastRegisteredStudent) return;
 
-        const printWindow = window.open('', '_blank', 'width=800,height=600');
-        if (!printWindow) return;
+        let profile: any = {};
+        try {
+            profile = JSON.parse(localStorage.getItem('school-profile') || '{}');
+        } catch { /* ignore */ }
 
-        const currentDate = new Date().toLocaleDateString('fr-FR');
-        const receiptNo = `RCPT-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`;
-
-        const lineItemsHtml = [
-            `<div class="flex"><span>Inscription Fee</span><span>${lastRegisteredStudent.inscriptionFee.toFixed(2)} MAD</span></div>`,
-            ...(lastRegisteredStudent.subjects || []).map((sub: any) =>
-                `<div class="flex"><span>${sub.name}</span><span>${sub.price.toFixed(2)} MAD</span></div>`
-            )
-        ].join('');
-
-        printWindow.document.write(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Reçu - ${lastRegisteredStudent.name} ${lastRegisteredStudent.surname}</title>
-                <style>
-                    @page {
-                        size: 80mm auto;
-                        margin: 0;
-                    }
-                    body {
-                        font-family: monospace;
-                        font-size: 12px;
-                        width: 80mm;
-                        margin: 0;
-                        padding: 10mm;
-                    }
-                    .center { text-align: center; }
-                    .bold { font-weight: bold; }
-                    .header { font-size: 18px; margin-bottom: 5px; }
-                    .small { font-size: 10px; }
-                    .medium { font-size: 11px; }
-                    .title { font-size: 14px; margin: 15px 0; }
-                    .dashed { border-top: 1px dashed #000; margin: 10px 0; }
-                    .flex { display: flex; justify-content: space-between; }
-                    .mt-20 { margin-top: 20px; }
-                </style>
-            </head>
-            <body>
-                <div class="center header bold">ArwaEduc</div>
-                <div class="center small">your adresse here</div>
-                <div class="center small">Tél: +212 608 18 38 86</div>
-                
-                <div class="center title bold">Reçu Soutien</div>
-                <div class="dashed"></div>
-                
-                <div class="flex medium">
-                    <span>Date: ${currentDate}</span>
-                    <span>Reçu No: ${receiptNo}</span>
-                </div>
-                <div class="dashed"></div>
-                
-                <div class="medium">
-                    <div>Client: ${lastRegisteredStudent.name} ${lastRegisteredStudent.surname}</div>
-                    <div>Tél: ${lastRegisteredStudent.phone}</div>
-                    <div>Paiement: Cash</div>
-                </div>
-                <div class="dashed"></div>
-                
-                <div class="flex bold medium">
-                    <span>Description</span>
-                    <span>Montant</span>
-                </div>
-                
-                <div class="medium">
-                    ${lineItemsHtml}
-                </div>
-                <div class="dashed"></div>
-
-                <div class="medium">
-                    <div class="flex"><span>Total:</span><span class="bold">${lastRegisteredStudent.total.toFixed(2)} MAD</span></div>
-                </div>
-
-                <div class="center medium mt-20">Merci pour votre visite!</div>
-            </body>
-            </html>
-        `);
-        printWindow.document.close();
-        printWindow.focus();
-        setTimeout(() => {
-            printWindow.print();
-        }, 250);
+        printSoutienReceipt(
+            {
+                receiptNumber: `injahiSS ${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`,
+                date: new Date().toISOString(),
+                issuedTo: `${lastRegisteredStudent.name} ${lastRegisteredStudent.surname}`.trim(),
+                paymentMethod: 'Cash',
+                items: [
+                    { description: 'Inscription Soutien', amount: Number(lastRegisteredStudent.inscriptionFee) || 0 },
+                    ...(lastRegisteredStudent.subjects || []).map((sub: any) => ({
+                        description: sub.name,
+                        amount: Number(sub.price) || 0,
+                    })),
+                ],
+                totalAmount: Number(lastRegisteredStudent.total) || 0,
+            },
+            {
+                schoolName: profile.schoolName,
+                address: profile.address,
+                phone: profile.phone,
+                logo: profile.logo || profile.logoUrl || null,
+            }
+        );
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
