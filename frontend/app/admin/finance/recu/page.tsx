@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import Button from '@/components/Button';
+import PrintFormatModal from '@/components/PrintFormatModal';
 import { printSoutienReceipt, buildSoutienReceiptHtml } from '@/lib/printSoutienReceipt';
 import {
     PlusCircle,
@@ -319,9 +320,11 @@ export default function RecuPage() {
         }
     };
 
+    const [printChoice, setPrintChoice] = useState<Receipt | null>(null);
+
     const handlePrint = (receipt: Receipt) => {
         if (receipt.receiptType === 'Soutien') {
-            printSoutienReceipt(receipt, schoolProfile);
+            setPrintChoice(receipt);
             return;
         }
         const printWindow = window.open('', '_blank', 'width=800,height=600');
@@ -1050,6 +1053,16 @@ export default function RecuPage() {
         <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-4">
             <div className="max-w-7xl mx-auto">
                 {view === 'list' ? renderListView() : renderFormView()}
+
+
+                <PrintFormatModal
+                    open={!!printChoice}
+                    onClose={() => setPrintChoice(null)}
+                    onPick={format => {
+                        if (printChoice) printSoutienReceipt(printChoice, schoolProfile, format);
+                        setPrintChoice(null);
+                    }}
+                />
 
                 {/* View Receipt Modal */}
                 {viewingReceipt && (

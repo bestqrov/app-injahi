@@ -191,11 +191,87 @@ export function buildSoutienReceiptHtml(receipt: SoutienReceiptData, profile: So
 </html>`;
 }
 
-export function printSoutienReceipt(receipt: SoutienReceiptData, profile: SoutienSchoolProfile) {
-    const printWindow = window.open('', '_blank', 'width=1000,height=720');
+export type SoutienPrintFormat = 'a5' | 'thermal';
+
+export function buildSoutienThermalHtml(receipt: SoutienReceiptData, profile: SoutienSchoolProfile): string {
+    const schoolName = esc(profile.schoolName || 'INSTITUT INJAHI');
+    const address = esc(profile.address || 'Ouarzazate, Maroc');
+    const phone = esc(profile.phone || '0639 728 327');
+    const number = esc(String(receipt.receiptNumber).replace(/.*\s/, ''));
+    const date = new Date(receipt.date).toLocaleDateString('fr-FR');
+    const method = receipt.paymentMethod === 'Check' ? 'Chèque' : receipt.paymentMethod === 'Cash' ? 'Cash' : esc(String(receipt.paymentMethod));
+    const paymentLine = receipt.paymentMethod === 'Check' && receipt.checkNumber ? `${method} n° ${esc(receipt.checkNumber)}` : method;
+    const logo = profile.logo ? `<img class="logo" src="${esc(profile.logo)}" alt="" />` : '';
+    const rows = receipt.items
+        .map(i => `<tr><td>${esc(i.description)}</td><td class="a">${Number(i.amount).toFixed(2)}</td></tr>`)
+        .join('');
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Reçu de Soutien - ${number}</title>
+<style>
+    @page { size: 80mm auto; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body { width: 80mm; padding: 4mm 5mm 6mm; font-family: Arial, 'Segoe UI', sans-serif; color: #000; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .c { text-align: center; }
+    .logo { width: 16mm; height: 16mm; object-fit: contain; display: block; margin: 0 auto 1mm; }
+    .ar { direction: rtl; font-weight: 800; font-size: 14px; }
+    .name { font-weight: 900; font-size: 15px; letter-spacing: .5px; }
+    .tag { font-style: italic; font-size: 10px; margin-top: 1px; }
+    .sm { font-size: 10px; }
+    .box { background: #000; color: #fff; border-radius: 6px; padding: 4px 6px; margin: 6px 0; text-align: center; }
+    .box b { display: block; font-size: 14px; }
+    .box span { direction: rtl; font-size: 11px; }
+    .line { border-top: 1px dashed #000; margin: 6px 0; }
+    .kv { display: flex; justify-content: space-between; font-weight: 700; }
+    .f { margin: 2px 0; }
+    .f b { display: inline-block; min-width: 17mm; }
+    .f span { font-weight: 800; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 4px; border: 1px solid #000; }
+    th { background: #000; color: #fff; padding: 3px 4px; font-size: 10px; text-align: left; }
+    th.a, td.a { text-align: right; }
+    td { padding: 3px 4px; border-top: 1px solid #000; font-size: 11px; }
+    tr.t td { background: #ddd; font-weight: 900; font-size: 13px; border-top: 2px solid #000; }
+    .thanks { font-style: italic; font-weight: 700; font-size: 12px; margin-top: 8px; }
+    .end { border-top: 2px solid #000; margin-top: 8px; padding-top: 4px; }
+</style>
+</head>
+<body>
+    <div class="c">
+        ${logo}
+        <div class="ar">معهد إنجاحي للدعم التربوي</div>
+        <div class="name">${schoolName}</div>
+        <div class="tag">Ensemble pour votre réussite</div>
+        <div class="sm">${address} - Tél : ${phone}</div>
+    </div>
+    <div class="box"><b>Reçu de Soutien</b><span>وصل أداء</span></div>
+    <div class="kv"><span>N° : ${number}</span><span>Date : ${date}</span></div>
+    <div class="line"></div>
+    <div class="f"><b>Client(e) :</b><span>${esc(receipt.issuedTo)}</span></div>
+    <div class="f"><b>Paiement :</b><span>${paymentLine}</span></div>
+    <table>
+        <thead><tr><th>Désignation</th><th class="a">Montant (MAD)</th></tr></thead>
+        <tbody>${rows}<tr class="t"><td>Total</td><td class="a">${Number(receipt.totalAmount).toFixed(2)} MAD</td></tr></tbody>
+    </table>
+    <div class="c thanks">Merci pour votre confiance</div>
+    <div class="c end sm">Un encadrement de qualité<br/>Apprendre aujourd'hui, réussir demain</div>
+</body>
+</html>`;
+}
+
+export function printSoutienReceipt(
+    receipt: SoutienReceiptData,
+    profile: SoutienSchoolProfile,
+    format: SoutienPrintFormat = 'a5'
+) {
+    const thermal = format === 'thermal';
+    const printWindow = window.open('', '_blank', thermal ? 'width=420,height=700' : 'width=1000,height=720');
     if (!printWindow) return;
 
-    printWindow.document.write(buildSoutienReceiptHtml(receipt, profile));
+    printWindow.document.write(thermal ? buildSoutienThermalHtml(receipt, profile) : buildSoutienReceiptHtml(receipt, profile));
     printWindow.document.close();
     printWindow.focus();
     setTimeout(() => printWindow.print(), 400);

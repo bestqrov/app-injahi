@@ -19,6 +19,7 @@ import {
     FileText
 } from 'lucide-react';
 import Button from '@/components/Button';
+import PrintFormatModal from '@/components/PrintFormatModal';
 import { printSoutienReceipt } from '@/lib/printSoutienReceipt';
 
 interface Receipt {
@@ -196,9 +197,11 @@ export default function SecretaryRecuPage() {
         return [...header, ...items, ...totals].join('\n');
     };
 
+    const [printChoice, setPrintChoice] = useState<Receipt | null>(null);
+
     const handlePrint = (receipt: Receipt) => {
         if (receipt.receiptType === 'Soutien') {
-            printSoutienReceipt(receipt, schoolProfile);
+            setPrintChoice(receipt);
             return;
         }
         const thermalText = formatThermalReceipt(receipt, 42); // use 42 chars for 72mm
@@ -346,6 +349,14 @@ export default function SecretaryRecuPage() {
                     </form>
                 </div>
             )}
+            <PrintFormatModal
+                open={!!printChoice}
+                onClose={() => setPrintChoice(null)}
+                onPick={format => {
+                    if (printChoice) printSoutienReceipt(printChoice, schoolProfile, format);
+                    setPrintChoice(null);
+                }}
+            />
         </div>
     );
 }
