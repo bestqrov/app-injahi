@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getStudents } from '@/lib/services/students';
 import { tuitionsService, TuitionRow } from '@/lib/services/tuitions';
 import { formatMonth } from '@/lib/academicMonths';
@@ -25,10 +25,13 @@ export default function StudentTuitionTab() {
     const [editing, setEditing] = useState<TuitionRow | null>(null);
     const [amountInput, setAmountInput] = useState('');
     const [method, setMethod] = useState('Cash');
-    const [error, setError] = useState('');
+    const [searchError, setSearchError] = useState('');
+    const [formError, setFormError] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+    const loadRequestRef = useRef(0);
 
     useEffect(() => {
-        getStudents().then(setAllStudents).catch(() => setError('Impossible de charger les élèves'));
+        getStudents().then(setAllStudents).catch(() => setSearchError('Impossible de charger les élèves'));
     }, []);
 
     const matches = useMemo(() => {
@@ -40,15 +43,23 @@ export default function StudentTuitionTab() {
     }, [query, allStudents]);
 
     const loadGrid = (studentId: string) => {
+        const requestId = ++loadRequestRef.current;
         tuitionsService
             .getByStudent(studentId)
-            .then(setRows)
-            .catch((err) => setError(err.response?.data?.message || 'Impossible de charger les paiements'));
+            .then((data) => {
+                if (loadRequestRef.current !== requestId) return;
+                setRows(data);
+            })
+            .catch((err) => {
+                if (loadRequestRef.current !== requestId) return;
+                setSearchError(err.response?.data?.message || 'Impossible de charger les paiements');
+            });
     };
 
     const handlePick = (student: StudentOption) => {
         setSelected(student);
         setQuery(`${student.name} ${student.surname}`);
+        setSearchError('');
         loadGrid(student.id);
     };
 
@@ -60,16 +71,17 @@ export default function StudentTuitionTab() {
     const openEditor = (row: TuitionRow) => {
         setEditing(row);
         setAmountInput(String(row.amountPaid));
-        setError('');
+        setFormError('');
     };
 
     const handleSubmit = async () => {
         if (!editing) return;
         const value = Number(amountInput);
         if (isNaN(value) || value <= editing.amountPaid) {
-            setError('Le montant doit être supérieur au montant déjà payé');
+            setFormError('Le montant doit être supérieur au montant déjà payé');
             return;
         }
+        setSubmitting(true);
         try {
             await tuitionsService.mark({
                 studentId: editing.studentId,
@@ -80,9 +92,12 @@ export default function StudentTuitionTab() {
                 method,
             });
             setEditing(null);
+            setFormError('');
             if (selected) loadGrid(selected.id);
         } catch (err: any) {
-            setError(err.response?.data?.message || "Échec de l'enregistrement");
+            setFormError(err.response?.data?.message || "Échec de l'enregistrement");
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -96,6 +111,7 @@ export default function StudentTuitionTab() {
                         setQuery(e.target.value);
                         setSelected(null);
                         setRows([]);
+                        setSearchError('');
                     }}
                     placeholder="Rechercher un élève par nom..."
                     className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg"
@@ -115,7 +131,7 @@ export default function StudentTuitionTab() {
                 )}
             </div>
 
-            {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg">{error}</div>}
+            {searchError && <div className="bg-red-50 text-red-600 p-3 rounded-lg">{searchError}</div>}
 
             {selected && rows.length === 0 && (
                 <p className="text-gray-500 text-center py-8">Cet élève n'a aucune matière enregistrée</p>
@@ -192,19 +208,23 @@ export default function StudentTuitionTab() {
                                 <option value="Chèque">Chèque</option>
                             </select>
                         </div>
-                        {error && <p className="text-red-600 text-sm">{error}</p>}
+                        {formError && <p className="text-red-600 text-sm">{formError}</p>}
                         <div className="flex gap-3">
                             <button
-                                onClick={() => setEditing(null)}
+                                onClick={() => {
+                                    setEditing(null);
+                                    setFormError('');
+                                }}
                                 className="flex-1 px-4 py-2 border border-gray-300 rounded-lg"
                             >
                                 Annuler
                             </button>
                             <button
                                 onClick={handleSubmit}
-                                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg"
+                                disabled={submitting}
+                                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50"
                             >
-                                Enregistrer
+                                {submitting ? 'Enregistrement...' : 'Enregistrer'}
                             </button>
                         </div>
                     </div>
