@@ -23,8 +23,7 @@ export default function StudentTuitionTab() {
     const [selected, setSelected] = useState<StudentOption | null>(null);
     const [rows, setRows] = useState<TuitionRow[]>([]);
     const [checked, setChecked] = useState<Set<string>>(new Set());
-    const [manualSubjectKey, setManualSubjectKey] = useState('');
-    const [manualMonth, setManualMonth] = useState('');
+    const [manualKey, setManualKey] = useState('');
     const [manualAmount, setManualAmount] = useState('');
     const [method, setMethod] = useState('Cash');
     const [searchError, setSearchError] = useState('');
@@ -64,18 +63,15 @@ export default function StudentTuitionTab() {
         setSelected(student);
         setQuery(`${student.name} ${student.surname}`);
         setSearchError('');
+        setFormError('');
         setChecked(new Set());
-        setManualSubjectKey('');
-        setManualMonth('');
+        setManualKey('');
         setManualAmount('');
         setLastReceipt(null);
         loadGrid(student.id);
     };
 
     const unpaidRows = useMemo(() => rows.filter((r) => r.status !== 'PAID'), [rows]);
-    const subjectKeys = useMemo(() => Array.from(new Set(rows.map((r) => r.subjectKey))), [rows]);
-    const months = useMemo(() => Array.from(new Set(rows.map((r) => r.month))), [rows]);
-    const subjectLabelFor = (key: string) => rows.find((r) => r.subjectKey === key)?.subjectLabel || key;
 
     const toggleChecked = (row: TuitionRow) => {
         const key = cellKey(row.subjectKey, row.month);
@@ -87,18 +83,32 @@ export default function StudentTuitionTab() {
         });
     };
 
+    const manualRow = useMemo(
+        () => unpaidRows.find((r) => cellKey(r.subjectKey, r.month) === manualKey) || null,
+        [unpaidRows, manualKey]
+    );
+
     const handleSubmit = async () => {
         if (!selected) return;
         setFormError('');
+        setLastReceipt(null);
 
         const items: { row: TuitionRow; newAmountPaid: number }[] = unpaidRows
             .filter((row) => checked.has(cellKey(row.subjectKey, row.month)))
             .map((row) => ({ row, newAmountPaid: row.amountDue }));
 
-        if (manualSubjectKey && manualMonth && manualAmount) {
-            const manualRow = rows.find((r) => r.subjectKey === manualSubjectKey && r.month === manualMonth);
+        if (manualRow && manualAmount) {
             const manualValue = Number(manualAmount);
-            if (manualRow && !isNaN(manualValue) && manualValue > manualRow.amountPaid) {
+            if (isNaN(manualValue) || manualValue <= manualRow.amountPaid) {
+                setFormError('Le montant du paiement manuel doit être supérieur au montant déjà payé pour ce mois');
+                return;
+            }
+            if (manualValue > manualRow.amountDue) {
+                setFormError('Le montant du paiement manuel dépasse le montant dû pour ce mois');
+                return;
+            }
+            // Avoid double-submitting the same subject/month if it's both checked and picked manually.
+            if (!items.some((item) => cellKey(item.row.subjectKey, item.row.month) === manualKey)) {
                 items.push({ row: manualRow, newAmountPaid: manualValue });
             }
         }
@@ -109,10 +119,13 @@ export default function StudentTuitionTab() {
         }
 
         setSubmitting(true);
-        try {
-            const receiptItems: { description: string; amount: number }[] = [];
-            let total = 0;
-            for (const { row, newAmountPaid } of items) {
+        const receiptItems: { description: string; amount: number }[] = [];
+        const succeededKeys = new Set<string>();
+        let total = 0;
+        let failure: { row: TuitionRow; message: string } | null = null;
+
+        for (const { row, newAmountPaid } of items) {
+            try {
                 await tuitionsService.mark({
                     studentId: row.studentId,
                     subjectKey: row.subjectKey,
@@ -124,27 +137,43 @@ export default function StudentTuitionTab() {
                 const delta = newAmountPaid - row.amountPaid;
                 receiptItems.push({ description: `${row.subjectLabel} - ${formatMonth(row.month)}`, amount: delta });
                 total += delta;
+                succeededKeys.add(cellKey(row.subjectKey, row.month));
+            } catch (err: any) {
+                failure = { row, message: err.response?.data?.message || "Échec de l'enregistrement" };
+                break;
             }
+        }
 
-            const receipt: SoutienReceiptData = {
+        // Un-check/clear only what actually succeeded, and refresh from the
+        // server so amounts shown reflect reality even on a partial failure.
+        setChecked((prev) => {
+            const next = new Set(prev);
+            succeededKeys.forEach((key) => next.delete(key));
+            return next;
+        });
+        if (manualKey && succeededKeys.has(manualKey)) {
+            setManualKey('');
+            setManualAmount('');
+        }
+        if (succeededKeys.size > 0) loadGrid(selected.id);
+
+        if (failure) {
+            const prefix = succeededKeys.size > 0
+                ? `${succeededKeys.size} paiement(s) enregistré(s), puis erreur sur ${failure.row.subjectLabel} - ${formatMonth(failure.row.month)}: `
+                : '';
+            setFormError(`${prefix}${failure.message}`);
+        }
+        if (receiptItems.length > 0) {
+            setLastReceipt({
                 receiptNumber: `MENS ${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`,
                 date: new Date().toISOString(),
                 issuedTo: `${selected.name} ${selected.surname}`,
                 paymentMethod: method,
                 items: receiptItems,
                 totalAmount: total,
-            };
-            setLastReceipt(receipt);
-            setChecked(new Set());
-            setManualSubjectKey('');
-            setManualMonth('');
-            setManualAmount('');
-            loadGrid(selected.id);
-        } catch (err: any) {
-            setFormError(err.response?.data?.message || "Échec de l'enregistrement");
-        } finally {
-            setSubmitting(false);
+            });
         }
+        setSubmitting(false);
     };
 
     const handlePrint = () => {
@@ -229,38 +258,33 @@ export default function StudentTuitionTab() {
                         )}
                     </div>
 
-                    <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
-                        <p className="text-sm font-semibold text-gray-700">Paiement manuel (montant personnalisé)</p>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <select
-                                value={manualSubjectKey}
-                                onChange={(e) => setManualSubjectKey(e.target.value)}
-                                className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
-                            >
-                                <option value="">Matière...</option>
-                                {subjectKeys.map((key) => (
-                                    <option key={key} value={key}>{subjectLabelFor(key)}</option>
-                                ))}
-                            </select>
-                            <select
-                                value={manualMonth}
-                                onChange={(e) => setManualMonth(e.target.value)}
-                                className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
-                            >
-                                <option value="">Mois...</option>
-                                {months.map((m) => (
-                                    <option key={m} value={m}>{formatMonth(m)}</option>
-                                ))}
-                            </select>
-                            <input
-                                type="number"
-                                value={manualAmount}
-                                onChange={(e) => setManualAmount(e.target.value)}
-                                placeholder="Montant total (DH)"
-                                className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
-                            />
+                    {unpaidRows.length > 0 && (
+                        <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
+                            <p className="text-sm font-semibold text-gray-700">Paiement manuel (montant personnalisé, ex: partiel)</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <select
+                                    value={manualKey}
+                                    onChange={(e) => setManualKey(e.target.value)}
+                                    className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
+                                >
+                                    <option value="">Mois à payer...</option>
+                                    {unpaidRows.map((row) => (
+                                        <option key={cellKey(row.subjectKey, row.month)} value={cellKey(row.subjectKey, row.month)}>
+                                            {row.subjectLabel} — {formatMonth(row.month)} (reste {row.amountDue - row.amountPaid} DH)
+                                        </option>
+                                    ))}
+                                </select>
+                                <input
+                                    type="number"
+                                    value={manualAmount}
+                                    onChange={(e) => setManualAmount(e.target.value)}
+                                    placeholder="Montant total payé (DH)"
+                                    disabled={!manualKey}
+                                    className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm disabled:bg-gray-50"
+                                />
+                            </div>
                         </div>
-                    </div>
+                    )}
 
                     <div className="flex items-center gap-3">
                         <select
