@@ -65,7 +65,8 @@ model Student {
   inscriptions Inscription[]
   payments     Payment[]
   attendances  Attendance[]
-  
+  monthlyTuitions MonthlyTuition[]
+
   groupIds     String[] @db.ObjectId
   groups       Group[]  @relation(fields: [groupIds], references: [id])
 
@@ -252,4 +253,31 @@ model Pricing {
   updatedAt   DateTime @updatedAt
 
   @@map("pricing")
+}
+
+enum TuitionStatus {
+  PENDING
+  PARTIAL
+  PAID
+}
+
+model MonthlyTuition {
+  id           String        @id @default(auto()) @map("_id") @db.ObjectId
+  studentId    String        @db.ObjectId
+  student      Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  groupId      String?       // plain reference (informational only, no Prisma relation)
+  subjectKey   String        // normalized key, matches a key in Student.subjects
+  subjectLabel String
+  month        String        // "YYYY-MM"
+  amountDue    Float
+  amountPaid   Float         @default(0)
+  status       TuitionStatus @default(PENDING)
+  paymentDate  DateTime?
+  method       String?
+  note         String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([studentId, subjectKey, month])
+  @@map("monthly_tuitions")
 }
