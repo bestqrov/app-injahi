@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getStudents } from '@/lib/services/students';
 import { tuitionsService, TuitionRow } from '@/lib/services/tuitions';
 import { formatMonth } from '@/lib/academicMonths';
+import { useSchoolProfile } from '@/hooks/useSchoolProfile';
+import { printSoutienReceipt, type SoutienReceiptData, type SoutienPrintFormat } from '@/lib/printSoutienReceipt';
+import PrintFormatModal from '@/components/PrintFormatModal';
 
 interface StudentOption {
     id: string;
@@ -11,23 +14,24 @@ interface StudentOption {
     surname: string;
 }
 
-const STATUS_STYLES: Record<TuitionRow['status'], { label: string; className: string }> = {
-    PAID: { label: 'Payé', className: 'bg-green-100 text-green-700 border-green-300' },
-    PARTIAL: { label: 'Partiel', className: 'bg-orange-100 text-orange-700 border-orange-300' },
-    PENDING: { label: 'Impayé', className: 'bg-red-50 text-red-600 border-red-200' },
-};
+const cellKey = (subjectKey: string, month: string) => `${subjectKey}::${month}`;
 
 export default function StudentTuitionTab() {
+    const { profile } = useSchoolProfile();
     const [allStudents, setAllStudents] = useState<StudentOption[]>([]);
     const [query, setQuery] = useState('');
     const [selected, setSelected] = useState<StudentOption | null>(null);
     const [rows, setRows] = useState<TuitionRow[]>([]);
-    const [editing, setEditing] = useState<TuitionRow | null>(null);
-    const [amountInput, setAmountInput] = useState('');
+    const [checked, setChecked] = useState<Set<string>>(new Set());
+    const [manualSubjectKey, setManualSubjectKey] = useState('');
+    const [manualMonth, setManualMonth] = useState('');
+    const [manualAmount, setManualAmount] = useState('');
     const [method, setMethod] = useState('Cash');
     const [searchError, setSearchError] = useState('');
     const [formError, setFormError] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [lastReceipt, setLastReceipt] = useState<SoutienReceiptData | null>(null);
+    const [pendingPrint, setPendingPrint] = useState<SoutienReceiptData | null>(null);
     const loadRequestRef = useRef(0);
 
     useEffect(() => {
@@ -38,7 +42,7 @@ export default function StudentTuitionTab() {
         if (!query.trim()) return [];
         const q = query.toLowerCase();
         return allStudents
-            .filter((s) => `${s.name} ${s.surname}`.toLowerCase().includes(q))
+            .filter((s) => s.name.toLowerCase().startsWith(q) || s.surname.toLowerCase().startsWith(q))
             .slice(0, 8);
     }, [query, allStudents]);
 
@@ -60,40 +64,82 @@ export default function StudentTuitionTab() {
         setSelected(student);
         setQuery(`${student.name} ${student.surname}`);
         setSearchError('');
+        setChecked(new Set());
+        setManualSubjectKey('');
+        setManualMonth('');
+        setManualAmount('');
+        setLastReceipt(null);
         loadGrid(student.id);
     };
 
+    const unpaidRows = useMemo(() => rows.filter((r) => r.status !== 'PAID'), [rows]);
     const subjectKeys = useMemo(() => Array.from(new Set(rows.map((r) => r.subjectKey))), [rows]);
     const months = useMemo(() => Array.from(new Set(rows.map((r) => r.month))), [rows]);
+    const subjectLabelFor = (key: string) => rows.find((r) => r.subjectKey === key)?.subjectLabel || key;
 
-    const cellFor = (subjectKey: string, month: string) => rows.find((r) => r.subjectKey === subjectKey && r.month === month);
-
-    const openEditor = (row: TuitionRow) => {
-        setEditing(row);
-        setAmountInput(String(row.amountPaid));
-        setFormError('');
+    const toggleChecked = (row: TuitionRow) => {
+        const key = cellKey(row.subjectKey, row.month);
+        setChecked((prev) => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
     };
 
     const handleSubmit = async () => {
-        if (!editing) return;
-        const value = Number(amountInput);
-        if (isNaN(value) || value <= editing.amountPaid) {
-            setFormError('Le montant doit être supérieur au montant déjà payé');
+        if (!selected) return;
+        setFormError('');
+
+        const items: { row: TuitionRow; newAmountPaid: number }[] = unpaidRows
+            .filter((row) => checked.has(cellKey(row.subjectKey, row.month)))
+            .map((row) => ({ row, newAmountPaid: row.amountDue }));
+
+        if (manualSubjectKey && manualMonth && manualAmount) {
+            const manualRow = rows.find((r) => r.subjectKey === manualSubjectKey && r.month === manualMonth);
+            const manualValue = Number(manualAmount);
+            if (manualRow && !isNaN(manualValue) && manualValue > manualRow.amountPaid) {
+                items.push({ row: manualRow, newAmountPaid: manualValue });
+            }
+        }
+
+        if (items.length === 0) {
+            setFormError('Cochez au moins un mois, ou remplissez le paiement manuel avec un montant valide');
             return;
         }
+
         setSubmitting(true);
         try {
-            await tuitionsService.mark({
-                studentId: editing.studentId,
-                subjectKey: editing.subjectKey,
-                subjectLabel: editing.subjectLabel,
-                month: editing.month,
-                amountPaid: value,
-                method,
-            });
-            setEditing(null);
-            setFormError('');
-            if (selected) loadGrid(selected.id);
+            const receiptItems: { description: string; amount: number }[] = [];
+            let total = 0;
+            for (const { row, newAmountPaid } of items) {
+                await tuitionsService.mark({
+                    studentId: row.studentId,
+                    subjectKey: row.subjectKey,
+                    subjectLabel: row.subjectLabel,
+                    month: row.month,
+                    amountPaid: newAmountPaid,
+                    method,
+                });
+                const delta = newAmountPaid - row.amountPaid;
+                receiptItems.push({ description: `${row.subjectLabel} - ${formatMonth(row.month)}`, amount: delta });
+                total += delta;
+            }
+
+            const receipt: SoutienReceiptData = {
+                receiptNumber: `MENS ${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`,
+                date: new Date().toISOString(),
+                issuedTo: `${selected.name} ${selected.surname}`,
+                paymentMethod: method,
+                items: receiptItems,
+                totalAmount: total,
+            };
+            setLastReceipt(receipt);
+            setChecked(new Set());
+            setManualSubjectKey('');
+            setManualMonth('');
+            setManualAmount('');
+            loadGrid(selected.id);
         } catch (err: any) {
             setFormError(err.response?.data?.message || "Échec de l'enregistrement");
         } finally {
@@ -101,8 +147,22 @@ export default function StudentTuitionTab() {
         }
     };
 
+    const handlePrint = () => {
+        if (!lastReceipt) return;
+        setPendingPrint(lastReceipt);
+    };
+
+    const confirmPrint = (format: SoutienPrintFormat) => {
+        if (pendingPrint) {
+            printSoutienReceipt(pendingPrint, { schoolName: profile.schoolName, address: profile.address, phone: profile.phone, logo: profile.logo }, format);
+        }
+        setPendingPrint(null);
+    };
+
     return (
         <div className="space-y-4">
+            <PrintFormatModal open={!!pendingPrint} onClose={() => setPendingPrint(null)} onPick={confirmPrint} />
+
             <div className="relative max-w-md">
                 <input
                     type="text"
@@ -113,7 +173,7 @@ export default function StudentTuitionTab() {
                         setRows([]);
                         setSearchError('');
                     }}
-                    placeholder="Rechercher un élève par nom..."
+                    placeholder="Rechercher un élève (tapez la 1ère lettre du nom ou prénom)..."
                     className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg"
                 />
                 {!selected && matches.length > 0 && (
@@ -137,97 +197,98 @@ export default function StudentTuitionTab() {
                 <p className="text-gray-500 text-center py-8">Cet élève n'a aucune matière enregistrée</p>
             )}
 
-            {rows.length > 0 && (
-                <div className="overflow-x-auto rounded-lg border border-gray-200">
-                    <table className="w-full border-collapse text-sm">
-                        <thead>
-                            <tr className="bg-gray-100">
-                                <th className="border border-gray-200 p-2 text-left">Matière</th>
-                                {months.map((m) => (
-                                    <th key={m} className="border border-gray-200 p-2 text-center">
-                                        {formatMonth(m)}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody className="bg-white">
-                            {subjectKeys.map((key) => (
-                                <tr key={key}>
-                                    <td className="border border-gray-200 p-2 font-medium">
-                                        {rows.find((r) => r.subjectKey === key)?.subjectLabel || key}
-                                    </td>
-                                    {months.map((m) => {
-                                        const cell = cellFor(key, m);
-                                        if (!cell) return <td key={m} className="border border-gray-200 p-2" />;
-                                        return (
-                                            <td key={m} className="border border-gray-200 p-1 text-center">
-                                                <button
-                                                    onClick={() => openEditor(cell)}
-                                                    className={`w-full px-2 py-1 rounded border text-xs font-medium ${STATUS_STYLES[cell.status].className}`}
-                                                >
-                                                    {STATUS_STYLES[cell.status].label}
-                                                    <div>{cell.amountPaid}/{cell.amountDue} DH</div>
-                                                </button>
-                                            </td>
-                                        );
-                                    })}
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
+            {selected && rows.length > 0 && (
+                <div className="space-y-4">
+                    <div className="rounded-lg border border-gray-200 bg-white">
+                        <div className="px-4 py-2 bg-gray-100 font-semibold text-sm border-b border-gray-200">
+                            Mois impayés — {selected.name} {selected.surname}
+                        </div>
+                        {unpaidRows.length === 0 ? (
+                            <p className="text-gray-500 text-center py-6 text-sm">Tous les mois sont payés</p>
+                        ) : (
+                            <div className="divide-y divide-gray-100">
+                                {unpaidRows.map((row) => {
+                                    const key = cellKey(row.subjectKey, row.month);
+                                    const remaining = row.amountDue - row.amountPaid;
+                                    return (
+                                        <label key={key} className="flex items-center justify-between px-4 py-2 text-sm cursor-pointer hover:bg-gray-50">
+                                            <span className="flex items-center gap-3">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={checked.has(key)}
+                                                    onChange={() => toggleChecked(row)}
+                                                    className="w-4 h-4"
+                                                />
+                                                <span>{row.subjectLabel} — {formatMonth(row.month)}</span>
+                                            </span>
+                                            <span className="font-medium text-gray-700">{remaining} DH</span>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
 
-            {editing && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                    <div className="bg-white rounded-lg p-6 max-w-sm w-full mx-4 space-y-4">
-                        <h3 className="font-bold text-lg">
-                            {editing.subjectLabel} — {formatMonth(editing.month)}
-                        </h3>
-                        <p className="text-sm text-gray-500">
-                            Déjà payé: {editing.amountPaid} DH / Dû: {editing.amountDue} DH
-                        </p>
-                        <div>
-                            <label className="block text-sm font-medium mb-1">Nouveau montant payé (total)</label>
+                    <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
+                        <p className="text-sm font-semibold text-gray-700">Paiement manuel (montant personnalisé)</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <select
+                                value={manualSubjectKey}
+                                onChange={(e) => setManualSubjectKey(e.target.value)}
+                                className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
+                            >
+                                <option value="">Matière...</option>
+                                {subjectKeys.map((key) => (
+                                    <option key={key} value={key}>{subjectLabelFor(key)}</option>
+                                ))}
+                            </select>
+                            <select
+                                value={manualMonth}
+                                onChange={(e) => setManualMonth(e.target.value)}
+                                className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
+                            >
+                                <option value="">Mois...</option>
+                                {months.map((m) => (
+                                    <option key={m} value={m}>{formatMonth(m)}</option>
+                                ))}
+                            </select>
                             <input
                                 type="number"
-                                value={amountInput}
-                                onChange={(e) => setAmountInput(e.target.value)}
-                                className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg"
+                                value={manualAmount}
+                                onChange={(e) => setManualAmount(e.target.value)}
+                                placeholder="Montant total (DH)"
+                                className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
                             />
                         </div>
-                        <div>
-                            <label className="block text-sm font-medium mb-1">Méthode</label>
-                            <select
-                                value={method}
-                                onChange={(e) => setMethod(e.target.value)}
-                                className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg"
-                            >
-                                <option value="Cash">Espèces</option>
-                                <option value="Virement">Virement</option>
-                                <option value="Chèque">Chèque</option>
-                            </select>
-                        </div>
-                        {formError && <p className="text-red-600 text-sm">{formError}</p>}
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => {
-                                    setEditing(null);
-                                    setFormError('');
-                                }}
-                                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg"
-                            >
-                                Annuler
-                            </button>
-                            <button
-                                onClick={handleSubmit}
-                                disabled={submitting}
-                                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50"
-                            >
-                                {submitting ? 'Enregistrement...' : 'Enregistrer'}
-                            </button>
-                        </div>
                     </div>
+
+                    <div className="flex items-center gap-3">
+                        <select
+                            value={method}
+                            onChange={(e) => setMethod(e.target.value)}
+                            className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
+                        >
+                            <option value="Cash">Espèces</option>
+                            <option value="Virement">Virement</option>
+                            <option value="Chèque">Chèque</option>
+                        </select>
+                        <button
+                            onClick={handleSubmit}
+                            disabled={submitting}
+                            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium disabled:opacity-50"
+                        >
+                            {submitting ? 'Enregistrement...' : 'Enregistrer'}
+                        </button>
+                        <button
+                            onClick={handlePrint}
+                            disabled={!lastReceipt}
+                            className="px-4 py-2 border-2 border-gray-200 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Imprimer
+                        </button>
+                    </div>
+
+                    {formError && <p className="text-red-600 text-sm">{formError}</p>}
                 </div>
             )}
         </div>
