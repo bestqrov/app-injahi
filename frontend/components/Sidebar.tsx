@@ -65,6 +65,7 @@ export function Sidebar({ currentPath, role }: SidebarProps) {
       iconColor: 'text-[#818CF8]',
       submenu: [
         { label: 'Etat Soutien', path: '/admin/soutien-scolaire' },
+        { label: 'Mensualités', path: '/admin/soutien-scolaire/mensualite' },
         { label: 'Students', path: '/admin/students' },
         { label: 'Inscriptions', path: '/admin/inscriptions' },
         { label: 'Groups', path: '/admin/groups' },
