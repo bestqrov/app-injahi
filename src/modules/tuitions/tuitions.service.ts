@@ -163,32 +163,9 @@ export const markTuitionPayment = async (data: MarkPaymentData) => {
         throw new Error('Le nouveau montant doit être supérieur au montant déjà payé');
     }
 
-    const status = amountPaid >= amountDue && amountDue > 0 ? 'PAID' : amountPaid > 0 ? 'PARTIAL' : 'PENDING';
-
-    const record = await prisma.monthlyTuition.upsert({
-        where: { studentId_subjectKey_month: { studentId, subjectKey, month } },
-        create: {
-            studentId,
-            subjectKey,
-            subjectLabel,
-            groupId: groupId || null,
-            month,
-            amountDue,
-            amountPaid,
-            status,
-            method,
-            note,
-            paymentDate: new Date(),
-        },
-        update: {
-            amountPaid,
-            status,
-            method,
-            note,
-            paymentDate: new Date(),
-        },
-    });
-
+    // Record the money received FIRST. If this throws, nothing else has
+    // changed yet, so the caller can safely retry with the same amount —
+    // no stuck state where MonthlyTuition looks paid but no Payment exists.
     await createPayment({
         studentId,
         amount: delta,
@@ -196,5 +173,41 @@ export const markTuitionPayment = async (data: MarkPaymentData) => {
         note: `Mensualité ${subjectLabel} - ${month}${note ? ` (${note})` : ''}`,
     });
 
+    // Apply the collected delta as an atomic increment (not a snapshot
+    // overwrite) so concurrent marks add up correctly instead of one
+    // clobbering the other's amountPaid.
+    const record = existing
+        ? await prisma.monthlyTuition.update({
+              where: { studentId_subjectKey_month: { studentId, subjectKey, month } },
+              data: {
+                  amountPaid: { increment: delta },
+                  method,
+                  note,
+                  paymentDate: new Date(),
+              },
+          })
+        : await prisma.monthlyTuition.create({
+              data: {
+                  studentId,
+                  subjectKey,
+                  subjectLabel,
+                  groupId: groupId || null,
+                  month,
+                  amountDue,
+                  amountPaid,
+                  status: 'PENDING',
+                  method,
+                  note,
+                  paymentDate: new Date(),
+              },
+          });
+
+    const finalStatus = record.amountPaid >= amountDue && amountDue > 0 ? 'PAID' : record.amountPaid > 0 ? 'PARTIAL' : 'PENDING';
+    if (finalStatus !== record.status) {
+        return prisma.monthlyTuition.update({
+            where: { id: record.id },
+            data: { status: finalStatus },
+        });
+    }
     return record;
 };

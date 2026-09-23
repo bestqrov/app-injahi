@@ -48,13 +48,19 @@ export const mark = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
+        const parsedAmount = Number(amountPaid);
+        if (isNaN(parsedAmount)) {
+            sendError(res, 'amountPaid must be a valid number', 'Validation error', 400);
+            return;
+        }
+
         const record = await markTuitionPayment({
             studentId,
             subjectKey,
             subjectLabel,
             groupId,
             month,
-            amountPaid: Number(amountPaid),
+            amountPaid: parsedAmount,
             method,
             note,
         });
