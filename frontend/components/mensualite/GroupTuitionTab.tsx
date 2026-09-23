@@ -37,16 +37,28 @@ export default function GroupTuitionTab() {
             setRows([]);
             return;
         }
+        let cancelled = false;
         setLoading(true);
         setError('');
+        setRows([]);
+        setDrafts({});
         tuitionsService
             .getByGroup(groupId, month)
             .then((data) => {
+                if (cancelled) return;
                 setRows(data);
                 setDrafts(Object.fromEntries(data.map((r) => [r.studentId, String(r.amountPaid)])));
             })
-            .catch((err) => setError(err.response?.data?.message || 'Impossible de charger les paiements'))
-            .finally(() => setLoading(false));
+            .catch((err) => {
+                if (cancelled) return;
+                setError(err.response?.data?.message || 'Impossible de charger les paiements');
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
     }, [groupId, month]);
 
     const handleSave = async (row: TuitionRow) => {
