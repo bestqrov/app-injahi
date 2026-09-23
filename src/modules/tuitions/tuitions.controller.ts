@@ -17,7 +17,8 @@ export const getByGroup = async (req: Request, res: Response): Promise<void> => 
         const rows = await getGroupTuitionStatus(groupId, month);
         sendSuccess(res, rows, 'Group tuition status retrieved successfully');
     } catch (error: any) {
-        sendError(res, error.message, 'Failed to retrieve group tuition status', 400);
+        const status = error.message?.toLowerCase().includes('not found') ? 404 : 400;
+        sendError(res, error.message, 'Failed to retrieve group tuition status', status);
     }
 };
 
@@ -28,7 +29,8 @@ export const getByStudent = async (req: Request, res: Response): Promise<void> =
         const rows = await getStudentTuitionGrid(studentId, academicYear as string | undefined);
         sendSuccess(res, rows, 'Student tuition grid retrieved successfully');
     } catch (error: any) {
-        sendError(res, error.message, 'Failed to retrieve student tuition grid', 400);
+        const status = error.message?.toLowerCase().includes('not found') ? 404 : 400;
+        sendError(res, error.message, 'Failed to retrieve student tuition grid', status);
     }
 };
 
@@ -58,6 +60,7 @@ export const mark = async (req: Request, res: Response): Promise<void> => {
         });
         sendSuccess(res, record, 'Tuition payment recorded successfully', 201);
     } catch (error: any) {
-        sendError(res, error.message, 'Failed to record tuition payment', 400);
+        const status = error.message?.toLowerCase().includes('not found') ? 404 : 400;
+        sendError(res, error.message, 'Failed to record tuition payment', status);
     }
 };
