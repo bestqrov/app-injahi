@@ -1,5 +1,17 @@
 import api from '../api';
 
+export interface TuitionHistoryEntry {
+    id: string;
+    studentId: string;
+    studentName: string;
+    groups: { id: string; name: string }[];
+    subjectLabel: string;
+    month: string;
+    amountPaid: number;
+    method: string | null;
+    paymentDate: string | null;
+}
+
 export interface TuitionRow {
     studentId: string;
     student: { id: string; name: string; surname: string };
@@ -35,6 +47,11 @@ export const tuitionsService = {
         note?: string;
     }): Promise<TuitionRow> => {
         const response = await api.post('/tuitions/mark', data);
+        return response.data.data;
+    },
+
+    getHistory: async (filters: { month?: string; groupId?: string }): Promise<TuitionHistoryEntry[]> => {
+        const response = await api.get('/tuitions/history', { params: filters });
         return response.data.data;
     },
 };

@@ -3,6 +3,7 @@ import {
     getGroupTuitionStatus,
     getStudentTuitionGrid,
     markTuitionPayment,
+    getTuitionHistory,
 } from './tuitions.service';
 import { sendSuccess, sendError } from '../../utils/response';
 
@@ -31,6 +32,19 @@ export const getByStudent = async (req: Request, res: Response): Promise<void> =
     } catch (error: any) {
         const status = error.message?.toLowerCase().includes('not found') ? 404 : 400;
         sendError(res, error.message, 'Failed to retrieve student tuition grid', status);
+    }
+};
+
+export const getHistory = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { month, groupId } = req.query;
+        const entries = await getTuitionHistory({
+            month: typeof month === 'string' && month ? month : undefined,
+            groupId: typeof groupId === 'string' && groupId ? groupId : undefined,
+        });
+        sendSuccess(res, entries, 'Tuition payment history retrieved successfully');
+    } catch (error: any) {
+        sendError(res, error.message, 'Failed to retrieve tuition payment history', 400);
     }
 };
 

@@ -18,6 +18,7 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
     const { profile } = useSchoolProfile();
     const [rows, setRows] = useState<TuitionRow[]>([]);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [checked, setChecked] = useState<Set<string>>(new Set());
     const [manualKey, setManualKey] = useState('');
     const [manualAmount, setManualAmount] = useState('');
@@ -29,9 +30,15 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
     const [pendingPrint, setPendingPrint] = useState<SoutienReceiptData | null>(null);
     const loadRequestRef = useRef(0);
 
-    const loadGrid = () => {
+    // isRefresh=true is used after a successful save: it re-fetches the grid
+    // to show up-to-date amounts/status without blanking out the whole
+    // checklist (and the just-enabled Imprimer button) behind a "Chargement..."
+    // screen, which made the print button look broken if clicked right after
+    // saving.
+    const loadGrid = (isRefresh = false) => {
         const requestId = ++loadRequestRef.current;
-        setLoading(true);
+        if (isRefresh) setRefreshing(true);
+        else setLoading(true);
         tuitionsService
             .getByStudent(studentId)
             .then((data) => {
@@ -43,7 +50,9 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
                 setLoadError(err.response?.data?.message || 'Impossible de charger les paiements');
             })
             .finally(() => {
-                if (loadRequestRef.current === requestId) setLoading(false);
+                if (loadRequestRef.current !== requestId) return;
+                setLoading(false);
+                setRefreshing(false);
             });
     };
 
@@ -144,7 +153,7 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
             setManualKey('');
             setManualAmount('');
         }
-        if (succeededKeys.size > 0) loadGrid();
+        if (succeededKeys.size > 0) loadGrid(true);
 
         if (failure) {
             const prefix = succeededKeys.size > 0
@@ -273,10 +282,12 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
                 <button
                     onClick={handlePrint}
                     disabled={!lastReceipt}
+                    title={lastReceipt ? undefined : 'Enregistrez un paiement pour activer l\'impression du reçu'}
                     className="px-4 py-2 border-2 border-gray-200 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     Imprimer
                 </button>
+                {refreshing && <span className="text-xs text-gray-400">Mise à jour...</span>}
             </div>
 
             {formError && <p className="text-red-600 text-sm">{formError}</p>}

@@ -168,6 +168,20 @@ export const getGroupTuitionStatus = async (groupId: string, month: string): Pro
     return rows;
 };
 
+// Student.subjects only stores { [key]: price }, no display label — recover
+// a human-readable label from the Pricing catalog (whose subject strings are
+// what these keys were normalized from at inscription time), falling back to
+// a title-cased version of the key itself if no catalog entry matches.
+const labelForSubjectKey = (key: string, catalog: { subject: string }[]): string => {
+    const match = catalog.find((p) => normalizeSubjectKey(p.subject) === key);
+    if (match) return match.subject;
+    return key
+        .split('_')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+};
+
 export const getStudentTuitionGrid = async (studentId: string, academicYear?: string): Promise<TuitionRow[]> => {
     const student = await prisma.student.findUnique({ where: { id: studentId } });
     if (!student) throw new Error('Student not found');
@@ -178,17 +192,21 @@ export const getStudentTuitionGrid = async (studentId: string, academicYear?: st
 
     const months = getAcademicMonths(academicYear);
 
-    const existingRows = await prisma.monthlyTuition.findMany({
-        where: { studentId, subjectKey: { in: subjectKeys }, month: { in: months } },
-    });
+    const [existingRows, pricingCandidates] = await Promise.all([
+        prisma.monthlyTuition.findMany({
+            where: { studentId, subjectKey: { in: subjectKeys }, month: { in: months } },
+        }),
+        prisma.pricing.findMany({ where: { category: 'SOUTIEN', active: true }, select: { subject: true } }),
+    ]);
     const existingByKey = new Map(existingRows.map((r) => [`${r.subjectKey}::${r.month}`, r]));
 
     const rows: TuitionRow[] = [];
     for (const subjectKey of subjectKeys) {
         const amountDue = Number(subjects[subjectKey]) || 0;
+        const subjectLabel = labelForSubjectKey(subjectKey, pricingCandidates);
         for (const month of months) {
             rows.push(
-                toRow(student, subjectKey, subjectKey, month, null, amountDue, existingByKey.get(`${subjectKey}::${month}`))
+                toRow(student, subjectKey, subjectLabel, month, null, amountDue, existingByKey.get(`${subjectKey}::${month}`))
             );
         }
     }
@@ -271,4 +289,59 @@ export const markTuitionPayment = async (data: MarkPaymentData) => {
         });
     }
     return record;
+};
+
+interface TuitionHistoryEntry {
+    id: string;
+    studentId: string;
+    studentName: string;
+    groups: { id: string; name: string }[];
+    subjectLabel: string;
+    month: string;
+    amountPaid: number;
+    method: string | null;
+    paymentDate: Date | null;
+}
+
+export const getTuitionHistory = async (filters: { month?: string; groupId?: string }): Promise<TuitionHistoryEntry[]> => {
+    const { month, groupId } = filters;
+
+    const records = await prisma.monthlyTuition.findMany({
+        where: {
+            amountPaid: { gt: 0 },
+            ...(month ? { month } : {}),
+        },
+        orderBy: { paymentDate: 'desc' },
+    });
+    if (records.length === 0) return [];
+
+    // MonthlyTuition.groupId is only set when a payment was recorded through
+    // the "Par Groupe" view — most payments go through the student-search
+    // flow and store groupId: null. So group membership for filtering/display
+    // is looked up from the student's current groups instead of that field.
+    const studentIds = Array.from(new Set(records.map((r) => r.studentId)));
+    const students = await prisma.student.findMany({
+        where: { id: { in: studentIds } },
+        include: { groups: { select: { id: true, name: true } } },
+    });
+    const studentById = new Map(students.map((s) => [s.id, s]));
+
+    const entries: TuitionHistoryEntry[] = records
+        .map((r) => {
+            const student = studentById.get(r.studentId);
+            return {
+                id: r.id,
+                studentId: r.studentId,
+                studentName: student ? `${student.name} ${student.surname}` : 'Élève supprimé',
+                groups: student?.groups ?? [],
+                subjectLabel: r.subjectLabel,
+                month: r.month,
+                amountPaid: r.amountPaid,
+                method: r.method,
+                paymentDate: r.paymentDate,
+            };
+        })
+        .filter((entry) => !groupId || entry.groups.some((g) => g.id === groupId));
+
+    return entries;
 };
