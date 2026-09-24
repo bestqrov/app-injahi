@@ -138,8 +138,26 @@ export default function GroupTuitionTab() {
                                     <td className="border border-gray-200 p-3">
                                         {row.student.name} {row.student.surname}
                                     </td>
-                                    <td className="border border-gray-200 p-3">{row.subjectLabel}</td>
-                                    <td className="border border-gray-200 p-3 text-right">{row.amountDue} DH</td>
+                                    <td className="border border-gray-200 p-3">
+                                        {row.subjectLabel}
+                                        {row.subjectMismatch && (
+                                            <span
+                                                className="ml-2 inline-block px-1.5 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800 cursor-help"
+                                                title={`La matière du groupe ne correspond à aucune matière enregistrée pour cet élève. Le prix affiché a été deviné à partir de son unique matière configurée (clé: ${row.subjectKey}) — vérifiez avant d'enregistrer un paiement.`}
+                                            >
+                                                ⚠ à vérifier
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td className="border border-gray-200 p-3 text-right">
+                                        {row.amountDue > 0 ? (
+                                            `${row.amountDue} DH`
+                                        ) : (
+                                            <span className="text-red-600 text-xs font-medium" title="Aucun tarif trouvé pour cette matière/niveau — vérifiez les matières de l'élève ou les tarifs (Finance &gt; Prix)">
+                                                Prix non configuré
+                                            </span>
+                                        )}
+                                    </td>
                                     <td className="border border-gray-200 p-3 text-right">
                                         <input
                                             type="number"
