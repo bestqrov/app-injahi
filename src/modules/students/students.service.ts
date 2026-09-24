@@ -1,4 +1,5 @@
 import prisma from '../../config/database';
+import { getRevenueBreakdownForMonth } from '../payments/payments.service';
 
 interface CreateStudentData {
     name: string;
@@ -170,12 +171,6 @@ export const deleteStudent = async (id: string) => {
 // Helpers removed as global pricing is deprecated
 
 export const getStudentAnalytics = async () => {
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    // Set endOfMonth to end of the day
-    endOfMonth.setHours(23, 59, 59, 999);
-
     const totalStudents = await prisma.student.count();
     const totalInscriptions = await prisma.inscription.count({
         where: { type: 'SOUTIEN' }
@@ -184,24 +179,12 @@ export const getStudentAnalytics = async () => {
     // Actual Soutien revenue collected THIS MONTH — not a theoretical sum of
     // every active student's configured subject prices (that counted money
     // whether or not it was ever actually paid, and never went down when
-    // students didn't pay). Real cash comes through two channels:
-    // 1. One-time inscription fees (Inscription.amount, type SOUTIEN),
-    //    each of which auto-creates a matching Payment at inscription time.
-    // 2. Recurring monthly tuition ("mensualité") payments, each recorded as
-    //    a Payment whose note is always prefixed "Mensualité " by
-    //    markTuitionPayment (src/modules/tuitions/tuitions.service.ts).
-    const [monthlyInscriptionsRevenue, mensualiteRevenue] = await Promise.all([
-        prisma.inscription.aggregate({
-            where: { type: 'SOUTIEN', createdAt: { gte: startOfMonth, lte: endOfMonth } },
-            _sum: { amount: true },
-        }),
-        prisma.payment.aggregate({
-            where: { date: { gte: startOfMonth, lte: endOfMonth }, note: { startsWith: 'Mensualité' } },
-            _sum: { amount: true },
-        }),
-    ]);
-
-    const monthlyRevenue = (monthlyInscriptionsRevenue._sum.amount || 0) + (mensualiteRevenue._sum.amount || 0);
+    // students didn't pay). Classified from real Payment records — see
+    // classifyPaymentNote in payments.service.ts for the full mapping of
+    // every payment-creating code path to Soutien/Formation/Other, which is
+    // the single source of truth shared with the admin dashboard so the two
+    // never drift apart.
+    const { soutien: monthlyRevenue } = await getRevenueBreakdownForMonth();
     const allStudents = await prisma.student.findMany();
 
     // Get recent inscriptions
