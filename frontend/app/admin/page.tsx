@@ -179,7 +179,7 @@ export default function AdminDashboard() {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3 w-full lg:w-auto">
+                <div className="flex items-start gap-3 w-full lg:w-auto">
                     <button
                         onClick={() => { loadDashboardData(false); refreshProfile(); }}
                         className="p-2.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all active:scale-95"
@@ -187,13 +187,22 @@ export default function AdminDashboard() {
                     >
                         <RefreshCw size={20} />
                     </button>
-                    <button
-                        onClick={() => setIsInscriptionModalOpen(true)}
-                        className="flex-1 lg:flex-none px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-medium shadow-lg shadow-gray-900/20 transition-all hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2"
-                    >
-                        <Plus size={18} />
-                        Nouvelle Inscription
-                    </button>
+                    <div className="flex flex-col gap-2 flex-1 lg:flex-none">
+                        <button
+                            onClick={() => setIsInscriptionModalOpen(true)}
+                            className="px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-medium shadow-lg shadow-gray-900/20 transition-all hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2"
+                        >
+                            <Plus size={18} />
+                            Nouvelle Inscription
+                        </button>
+                        <button
+                            onClick={() => router.push('/admin/soutien-scolaire/mensualite')}
+                            className="px-4 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl font-medium transition-all hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2"
+                        >
+                            <GraduationCap size={18} />
+                            Mensualité
+                        </button>
+                    </div>
                 </div>
             </div>
 
