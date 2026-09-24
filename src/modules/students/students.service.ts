@@ -181,49 +181,28 @@ export const getStudentAnalytics = async () => {
         where: { type: 'SOUTIEN' }
     });
 
-    // 1. Calculate Recurring Monthly Revenue from ALL Students
-    // We assume all students in the database are "Active"
+    // Actual Soutien revenue collected THIS MONTH — not a theoretical sum of
+    // every active student's configured subject prices (that counted money
+    // whether or not it was ever actually paid, and never went down when
+    // students didn't pay). Real cash comes through two channels:
+    // 1. One-time inscription fees (Inscription.amount, type SOUTIEN),
+    //    each of which auto-creates a matching Payment at inscription time.
+    // 2. Recurring monthly tuition ("mensualité") payments, each recorded as
+    //    a Payment whose note is always prefixed "Mensualité " by
+    //    markTuitionPayment (src/modules/tuitions/tuitions.service.ts).
+    const [monthlyInscriptionsRevenue, mensualiteRevenue] = await Promise.all([
+        prisma.inscription.aggregate({
+            where: { type: 'SOUTIEN', createdAt: { gte: startOfMonth, lte: endOfMonth } },
+            _sum: { amount: true },
+        }),
+        prisma.payment.aggregate({
+            where: { date: { gte: startOfMonth, lte: endOfMonth }, note: { startsWith: 'Mensualité' } },
+            _sum: { amount: true },
+        }),
+    ]);
+
+    const monthlyRevenue = (monthlyInscriptionsRevenue._sum.amount || 0) + (mensualiteRevenue._sum.amount || 0);
     const allStudents = await prisma.student.findMany();
-
-    let monthlyRevenue = 0;
-
-    console.log(`DEBUG ANALYTICS: Calculating recurring revenue for ${allStudents.length} students (Manual Pricing mode)...`);
-
-    for (const student of allStudents) {
-        if (student.subjects) {
-            const subjects = student.subjects as Record<string, any>;
-            let studentTotal = 0;
-
-            for (const [subject, value] of Object.entries(subjects)) {
-                // In manual mode, value should be the price (number)
-                // We handle legacy boolean 'true' as 0
-                if (typeof value === 'number') {
-                    studentTotal += value;
-                } else if (value === true) {
-                    console.warn(`Warning: Student ${student.id} has legacy boolean subject ${subject}, treating as 0`);
-                }
-            }
-            monthlyRevenue += studentTotal;
-        }
-    }
-    console.log(`DEBUG ANALYTICS: Total Recurring Revenue: ${monthlyRevenue}`);
-
-    // 2. Add One-time Inscription Fees from THIS MONTH only
-    // (New students joining this month usually pay an inscription fee)
-    const monthlyInscriptions = await prisma.inscription.findMany({
-        where: {
-            type: 'SOUTIEN',
-            createdAt: {
-                gte: startOfMonth,
-                lte: endOfMonth
-            }
-        }
-    });
-
-    for (const inscription of monthlyInscriptions) {
-        monthlyRevenue += inscription.amount;
-    }
-    console.log(`DEBUG ANALYTICS: Total Revenue (Recurring + New Inscriptions): ${monthlyRevenue}`);
 
     // Get recent inscriptions
     const recentInscriptions = await prisma.inscription.findMany({
