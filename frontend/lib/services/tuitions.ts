@@ -10,6 +10,7 @@ export interface TuitionRow {
     amountDue: number;
     amountPaid: number;
     status: 'PENDING' | 'PARTIAL' | 'PAID';
+    subjectMismatch?: boolean;
 }
 
 export const tuitionsService = {

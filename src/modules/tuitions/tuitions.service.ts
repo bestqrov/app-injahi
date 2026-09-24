@@ -34,20 +34,39 @@ export const getAcademicMonths = (academicYear?: string): string[] => {
 // always match as strings, so for a group-driven lookup we don't trust the
 // group's own label blindly: if the student is enrolled in exactly one
 // subject, that's almost certainly the one this group is for, regardless of
-// how the group's free-text label was spelled.
+// how the group's free-text label was spelled. This is a best-effort guess,
+// not a certainty — it stays wrong if a student's single configured subject
+// genuinely differs from the group they were placed in (e.g. added to a
+// group before their billing subject was set up), so the caller must surface
+// `viaGuess` to staff rather than trusting it silently.
 const resolveSubjectForStudent = (
     student: any,
     groupSubjectKey: string
-): { subjectKey: string; amountDue: number } | null => {
+): { subjectKey: string; amountDue: number; viaGuess: boolean } | null => {
     const subjects = (student.subjects || {}) as Record<string, number>;
     if (subjects[groupSubjectKey] !== undefined) {
-        return { subjectKey: groupSubjectKey, amountDue: Number(subjects[groupSubjectKey]) || 0 };
+        return { subjectKey: groupSubjectKey, amountDue: Number(subjects[groupSubjectKey]) || 0, viaGuess: false };
     }
     const keys = Object.keys(subjects);
     if (keys.length === 1) {
-        return { subjectKey: keys[0], amountDue: Number(subjects[keys[0]]) || 0 };
+        return { subjectKey: keys[0], amountDue: Number(subjects[keys[0]]) || 0, viaGuess: true };
     }
     return null;
+};
+
+const findCatalogPrice = (
+    candidates: { level: string; subject: string; price: number }[],
+    level: string,
+    subjectLabel: string
+): number | null => {
+    // Compare case/accent-insensitively (e.g. Student.schoolLevel "LYCEE" vs
+    // Pricing.level "Lycée") instead of relying on exact string equality.
+    const normalizedLevel = normalizeSubjectKey(level);
+    const normalizedSubject = normalizeSubjectKey(subjectLabel);
+    const pricing = candidates.find(
+        (p) => normalizeSubjectKey(p.level) === normalizedLevel && normalizeSubjectKey(p.subject) === normalizedSubject
+    );
+    return pricing ? pricing.price : null;
 };
 
 const resolveAmountDue = async (student: any, subjectKey: string, subjectLabel: string): Promise<number> => {
@@ -55,17 +74,12 @@ const resolveAmountDue = async (student: any, subjectKey: string, subjectLabel: 
     if (subjects[subjectKey] !== undefined) return Number(subjects[subjectKey]) || 0;
 
     if (student.schoolLevel) {
-        // Compare case/accent-insensitively (e.g. Student.schoolLevel "LYCEE"
-        // vs Pricing.level "Lycée") instead of relying on exact string equality.
-        const normalizedLevel = normalizeSubjectKey(student.schoolLevel);
-        const normalizedSubject = normalizeSubjectKey(subjectLabel);
         const candidates = await prisma.pricing.findMany({
             where: { category: 'SOUTIEN', active: true },
+            orderBy: { createdAt: 'asc' },
         });
-        const pricing = candidates.find(
-            (p) => normalizeSubjectKey(p.level) === normalizedLevel && normalizeSubjectKey(p.subject) === normalizedSubject
-        );
-        if (pricing) return pricing.price;
+        const price = findCatalogPrice(candidates, student.schoolLevel, subjectLabel);
+        if (price !== null) return price;
     }
 
     return 0;
@@ -81,6 +95,11 @@ interface TuitionRow {
     amountDue: number;
     amountPaid: number;
     status: 'PENDING' | 'PARTIAL' | 'PAID';
+    // True when the subject/price shown was guessed from the student's own
+    // single configured subject because it didn't match the group's own
+    // subject label — staff should double-check before paying (see
+    // resolveSubjectForStudent).
+    subjectMismatch?: boolean;
 }
 
 const toRow = (
@@ -90,7 +109,8 @@ const toRow = (
     month: string,
     groupId: string | null,
     amountDue: number,
-    existing: { amountPaid: number; status: 'PENDING' | 'PARTIAL' | 'PAID' } | undefined
+    existing: { amountPaid: number; status: 'PENDING' | 'PARTIAL' | 'PAID' } | undefined,
+    subjectMismatch = false
 ): TuitionRow => ({
     studentId: student.id,
     student: { id: student.id, name: student.name, surname: student.surname },
@@ -101,6 +121,7 @@ const toRow = (
     amountDue,
     amountPaid: existing?.amountPaid ?? 0,
     status: existing?.status ?? 'PENDING',
+    subjectMismatch,
 });
 
 export const getGroupTuitionStatus = async (groupId: string, month: string): Promise<TuitionRow[]> => {
@@ -124,13 +145,25 @@ export const getGroupTuitionStatus = async (groupId: string, month: string): Pro
         },
     });
 
+    // Fetched once and reused for every student that needs the catalog
+    // fallback, instead of one query per student.
+    const pricingCandidates = await prisma.pricing.findMany({
+        where: { category: 'SOUTIEN', active: true },
+        orderBy: { createdAt: 'asc' },
+    });
+
     const rows: TuitionRow[] = [];
     for (const student of group.students) {
         const resolved = resolveSubjectForStudent(student, groupSubjectKey);
         const subjectKey = resolved?.subjectKey ?? groupSubjectKey;
-        const amountDue = resolved ? resolved.amountDue : await resolveAmountDue(student, groupSubjectKey, subjectLabel);
+        let amountDue: number;
+        if (resolved) {
+            amountDue = resolved.amountDue;
+        } else {
+            amountDue = student.schoolLevel ? findCatalogPrice(pricingCandidates, student.schoolLevel, subjectLabel) ?? 0 : 0;
+        }
         const existing = existingRows.find((r) => r.studentId === student.id && r.subjectKey === subjectKey);
-        rows.push(toRow(student, subjectKey, subjectLabel, month, groupId, amountDue, existing));
+        rows.push(toRow(student, subjectKey, subjectLabel, month, groupId, amountDue, existing, resolved?.viaGuess ?? false));
     }
     return rows;
 };
