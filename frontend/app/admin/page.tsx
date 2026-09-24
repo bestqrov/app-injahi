@@ -436,13 +436,19 @@ export default function AdminDashboard() {
                                 </span>
                                 <span>{stats.formationRevenueMonth.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD</span>
                             </div>
-                            <div className="p-4 pl-8 flex items-center justify-between text-sm text-gray-500">
-                                <span>dont autres paiements (manuels)</span>
-                                <span>
-                                    {Math.max(0, stats.totalReceivedMonth - stats.soutienRevenueMonth - stats.formationRevenueMonth)
-                                        .toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
-                                </span>
-                            </div>
+                            {(() => {
+                                const otherPayments = stats.totalReceivedMonth - stats.soutienRevenueMonth - stats.formationRevenueMonth;
+                                return (
+                                    <div className="p-4 pl-8 flex items-center justify-between text-sm">
+                                        <span className={otherPayments < 0 ? 'text-orange-600 font-medium' : 'text-gray-500'}>
+                                            {otherPayments < 0 ? '⚠ Écart Soutien+Formations > Encaissements' : 'dont autres paiements (manuels)'}
+                                        </span>
+                                        <span className={otherPayments < 0 ? 'text-orange-600 font-medium' : 'text-gray-500'}>
+                                            {otherPayments.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
+                                        </span>
+                                    </div>
+                                );
+                            })()}
                             <div className="p-4 flex items-center justify-between">
                                 <span className="text-sm font-semibold text-gray-700 flex items-center gap-2">
                                     <ArrowDownRight size={14} className="text-red-500" />
