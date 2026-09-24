@@ -11,7 +11,9 @@ import {
     ArrowDownRight,
     Plus,
     RefreshCw,
-    Wallet
+    Wallet,
+    GraduationCap,
+    FileText
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -31,11 +33,11 @@ export default function AdminDashboard() {
         totalStudents: 0,
         studentsThisMonth: 0,
         totalEmployees: 0,
-        revenueThisMonth: 0, // CA Theoretical
-        totalReceivedMonth: 0, // Actual Cash In
+        soutienRevenueMonth: 0, // Actual Soutien revenue collected this month
+        formationRevenueMonth: 0, // Actual Formation revenue collected this month
+        totalReceivedMonth: 0, // Actual Cash In (all sources)
         expenses: 0, // Total Expenses
         netCash: 0, // Net de Mois
-        unpaid: 0,
         // Global financial statement (all-time, from Transaction records)
         allTimeRevenue: 0,
         allTimeExpense: 0,
@@ -115,25 +117,28 @@ export default function AdminDashboard() {
                     getPaymentAnalytics()
                 ]);
 
-                // Revenue (CA)
-                const totalRevenue = (studentAnalytics.totalRevenue || 0) + (formationAnalytics.monthlyRevenue || 0);
+                // Revenue actually collected this month, split by source
+                // (studentAnalytics.totalRevenue is real Soutien cash in —
+                // inscription fees + mensualité payments — not a theoretical
+                // sum of every student's configured price).
+                const soutienRevenueMonth = studentAnalytics.totalRevenue || 0;
+                const formationRevenueMonth = formationAnalytics.monthlyRevenue || 0;
 
                 // Cash Flow
                 const totalReceived = paymentAnalytics.totalReceivedMonth || 0;
                 const totalExpenses = (paymentAnalytics as any).totalExpenses || 0;
                 const netCash = totalReceived - totalExpenses;
-                const unpaid = Math.max(0, totalRevenue - totalReceived);
 
                 setStats(prev => ({
                     ...prev,
                     totalStudents,
                     studentsThisMonth,
                     totalEmployees,
-                    revenueThisMonth: totalRevenue,
+                    soutienRevenueMonth,
+                    formationRevenueMonth,
                     totalReceivedMonth: totalReceived,
                     expenses: totalExpenses,
                     netCash,
-                    unpaid
                 }));
 
             } catch (error) {
@@ -266,22 +271,42 @@ export default function AdminDashboard() {
                         Performance Financière
                     </h3>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* CA Card */}
-                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {/* Soutien Revenue Card */}
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow cursor-pointer group" onClick={() => router.push('/admin/soutien-scolaire/mensualite')}>
                             <div className="flex justify-between items-start mb-4">
                                 <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
-                                    <TrendingUp size={24} />
+                                    <GraduationCap size={24} />
                                 </div>
-                                <span className="px-2.5 py-1 bg-purple-100 text-purple-700 text-xs font-semibold rounded-full">Objectif</span>
+                                <div className="p-1 rounded-full hover:bg-gray-100 transition-colors">
+                                    <Eye size={16} className="text-gray-400 group-hover:text-gray-600" />
+                                </div>
                             </div>
-                            <h4 className="text-gray-500 text-sm font-medium">Chiffre d'Affaires</h4>
+                            <h4 className="text-gray-500 text-sm font-medium">Revenu Soutien</h4>
                             <p className="text-2xl font-bold text-gray-900 mt-1">
-                                {stats.revenueThisMonth.toLocaleString()} <span className="text-sm font-normal text-gray-500">MAD</span>
+                                {stats.soutienRevenueMonth.toLocaleString()} <span className="text-sm font-normal text-gray-500">MAD</span>
                             </p>
-                            <div className="mt-3 pt-3 border-t border-gray-50 flex items-center justify-between text-xs">
-                                <span className="text-gray-500">Valeur théorique totale</span>
-                                <span className="text-orange-500 font-medium">{stats.unpaid.toLocaleString()} MAD impayés</span>
+                            <div className="mt-3 pt-3 border-t border-gray-50 text-xs text-gray-500">
+                                Encaissé ce mois-ci
+                            </div>
+                        </div>
+
+                        {/* Formations Revenue Card */}
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow cursor-pointer group" onClick={() => router.push('/admin/formation-pro')}>
+                            <div className="flex justify-between items-start mb-4">
+                                <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+                                    <FileText size={24} />
+                                </div>
+                                <div className="p-1 rounded-full hover:bg-gray-100 transition-colors">
+                                    <Eye size={16} className="text-gray-400 group-hover:text-gray-600" />
+                                </div>
+                            </div>
+                            <h4 className="text-gray-500 text-sm font-medium">Revenu Formations</h4>
+                            <p className="text-2xl font-bold text-gray-900 mt-1">
+                                {stats.formationRevenueMonth.toLocaleString()} <span className="text-sm font-normal text-gray-500">MAD</span>
+                            </p>
+                            <div className="mt-3 pt-3 border-t border-gray-50 text-xs text-gray-500">
+                                Encaissé ce mois-ci
                             </div>
                         </div>
 
@@ -300,7 +325,7 @@ export default function AdminDashboard() {
                                 {stats.expenses.toLocaleString()} <span className="text-sm font-normal text-gray-500">MAD</span>
                             </p>
                             <div className="mt-3 pt-3 border-t border-gray-50 text-xs text-gray-500">
-                                Inclut salaires et charges
+                                Ce mois-ci
                             </div>
                         </div>
                     </div>
