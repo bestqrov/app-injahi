@@ -21,7 +21,6 @@ import { useRouter } from 'next/navigation';
 import { getStudents, getStudentAnalytics } from '@/lib/services/students';
 import { formationsService } from '@/lib/services/formations';
 import { getPaymentAnalytics } from '@/lib/services/payments';
-import { transactionsApi } from '@/lib/services/transactions';
 import Calendar from '@/components/Calendar';
 import SoutienInscriptionForm from '@/components/forms/SoutienInscriptionForm';
 import { useSchoolProfile } from '@/hooks/useSchoolProfile';
@@ -38,14 +37,11 @@ export default function AdminDashboard() {
         totalReceivedMonth: 0, // Actual Cash In (all sources)
         expenses: 0, // Total Expenses
         netCash: 0, // Net de Mois
-        // Global financial statement (all-time, from Transaction records)
-        allTimeRevenue: 0,
-        allTimeExpense: 0,
-        allTimeBalance: 0,
     });
 
     const [loading, setLoading] = useState(true);
     const [isInscriptionModalOpen, setIsInscriptionModalOpen] = useState(false);
+    const [showCashFlowDetail, setShowCashFlowDetail] = useState(false);
 
     useEffect(() => {
         loadDashboardData(true);
@@ -145,21 +141,6 @@ export default function AdminDashboard() {
                 console.error('Failed to load financial data', error);
             }
 
-            // --- 4. Global Financial Statement (all-time, from Transaction records) ---
-            try {
-                const statsResult = await transactionsApi.getStats();
-                if (statsResult.success) {
-                    setStats(prev => ({
-                        ...prev,
-                        allTimeRevenue: statsResult.data.totalIncome || 0,
-                        allTimeExpense: statsResult.data.totalExpense || 0,
-                        allTimeBalance: statsResult.data.balance || 0,
-                    }));
-                }
-            } catch (error) {
-                console.error('Failed to load transaction stats', error);
-            }
-
         } catch (error) {
             console.error('Dashboard data load failed', error);
         } finally {
@@ -227,6 +208,13 @@ export default function AdminDashboard() {
                             <div className="flex items-center gap-3 mb-2 text-gray-400">
                                 <Wallet size={24} />
                                 <span className="font-medium tracking-wide uppercase text-sm">Net du Mois (Cash Flow)</span>
+                                <button
+                                    onClick={() => setShowCashFlowDetail(true)}
+                                    className="p-1 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+                                    title="Voir le détail"
+                                >
+                                    <Eye size={16} />
+                                </button>
                             </div>
                             <div className="flex items-baseline gap-2">
                                 <h2 className={`text-5xl lg:text-6xl font-bold tracking-tight ${stats.netCash >= 0 ? 'text-white' : 'text-red-400'}`}>
@@ -356,49 +344,6 @@ export default function AdminDashboard() {
 
                 {/* RIGHT COLUMN: School Vitality & Calendar */}
                 <div className="space-y-6">
-                    {/* Global Financial Statement Card */}
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden cursor-pointer hover:shadow-md transition-shadow" onClick={() => router.push('/admin/finance/transactions')}>
-                        <div className="p-5 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
-                            <h4 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
-                                <Wallet size={16} className="text-blue-600" />
-                                État Financier Global
-                            </h4>
-                            <Eye size={16} className="text-gray-400" />
-                        </div>
-                        <div className="divide-y divide-gray-100">
-                            <div className="p-4 flex items-center justify-between">
-                                <span className="text-sm text-gray-500 flex items-center gap-2">
-                                    <ArrowUpRight size={14} className="text-emerald-500" />
-                                    Total Revenus
-                                </span>
-                                <span className="font-bold text-emerald-600">
-                                    {stats.allTimeRevenue.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
-                                </span>
-                            </div>
-                            <div className="p-4 flex items-center justify-between">
-                                <span className="text-sm text-gray-500 flex items-center gap-2">
-                                    <ArrowDownRight size={14} className="text-red-500" />
-                                    Total Dépenses
-                                </span>
-                                <span className="font-bold text-red-600">
-                                    {stats.allTimeExpense.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
-                                </span>
-                            </div>
-                            <div className="p-4 flex items-center justify-between bg-gray-50">
-                                <span className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                                    <Wallet size={14} className="text-blue-600" />
-                                    Solde Total
-                                </span>
-                                <span className={`font-bold ${stats.allTimeBalance >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
-                                    {stats.allTimeBalance.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
-                                </span>
-                            </div>
-                        </div>
-                        <div className="px-4 pb-3 text-xs text-gray-400">
-                            Cumul de toutes les transactions enregistrées
-                        </div>
-                    </div>
-
                     <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                         <Building size={20} className="text-indigo-600" />
                         Vie de l'École
@@ -444,6 +389,91 @@ export default function AdminDashboard() {
                     </div>
                 </div>
             </div>
+
+            {/* Cash Flow Detail Modal */}
+            {showCashFlowDetail && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+                    onClick={() => setShowCashFlowDetail(false)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="p-5 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+                            <h4 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
+                                <Wallet size={16} className="text-blue-600" />
+                                Détail du Cash Flow — ce mois-ci
+                            </h4>
+                            <button onClick={() => setShowCashFlowDetail(false)} className="text-gray-400 hover:text-gray-600">
+                                <span className="sr-only">Fermer</span>
+                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div className="divide-y divide-gray-100">
+                            <div className="p-4 flex items-center justify-between">
+                                <span className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                                    <ArrowUpRight size={14} className="text-emerald-500" />
+                                    Encaissements totaux
+                                </span>
+                                <span className="font-bold text-emerald-600">
+                                    {stats.totalReceivedMonth.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
+                                </span>
+                            </div>
+                            <div className="p-4 pl-8 flex items-center justify-between text-sm text-gray-500">
+                                <span className="flex items-center gap-2">
+                                    <GraduationCap size={14} />
+                                    dont Soutien
+                                </span>
+                                <span>{stats.soutienRevenueMonth.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD</span>
+                            </div>
+                            <div className="p-4 pl-8 flex items-center justify-between text-sm text-gray-500">
+                                <span className="flex items-center gap-2">
+                                    <FileText size={14} />
+                                    dont Formations
+                                </span>
+                                <span>{stats.formationRevenueMonth.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD</span>
+                            </div>
+                            {(() => {
+                                const otherPayments = stats.totalReceivedMonth - stats.soutienRevenueMonth - stats.formationRevenueMonth;
+                                return (
+                                    <div className="p-4 pl-8 flex items-center justify-between text-sm">
+                                        <span className={otherPayments < 0 ? 'text-orange-600 font-medium' : 'text-gray-500'}>
+                                            {otherPayments < 0 ? '⚠ Écart Soutien+Formations > Encaissements' : 'dont autres paiements (manuels)'}
+                                        </span>
+                                        <span className={otherPayments < 0 ? 'text-orange-600 font-medium' : 'text-gray-500'}>
+                                            {otherPayments.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
+                                        </span>
+                                    </div>
+                                );
+                            })()}
+                            <div className="p-4 flex items-center justify-between">
+                                <span className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                                    <ArrowDownRight size={14} className="text-red-500" />
+                                    Dépenses
+                                </span>
+                                <span className="font-bold text-red-600">
+                                    {stats.expenses.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
+                                </span>
+                            </div>
+                            <div className="p-4 flex items-center justify-between bg-gray-50">
+                                <span className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                                    <Wallet size={14} className="text-blue-600" />
+                                    Net du Mois
+                                </span>
+                                <span className={`font-bold ${stats.netCash >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                                    {stats.netCash.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
+                                </span>
+                            </div>
+                        </div>
+                        <div className="px-4 py-3 text-xs text-gray-400 border-t border-gray-100">
+                            Encaissements = Encaissements totaux (toutes sources). Net = Encaissements − Dépenses.
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Inscription Modal */}
             {isInscriptionModalOpen && (
