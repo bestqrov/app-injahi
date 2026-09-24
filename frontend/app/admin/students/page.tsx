@@ -6,7 +6,6 @@ import {
     Search,
     Filter,
     MoreVertical,
-    FileText,
     Download,
     Trash2,
     Users,
@@ -18,23 +17,14 @@ import {
     User as UserIcon,
     Shield,
     Calendar,
-    ArrowRight,
-    History,
-    X,
-    Wallet,
-    PlusCircle,
-    Printer
+    ArrowRight
 } from 'lucide-react';
-import { getStudents, getStudentById, deleteStudent } from '@/lib/services/students';
-import { createPayment } from '@/lib/services/payments';
+import { getStudents, deleteStudent } from '@/lib/services/students';
 import { groupsService } from '@/lib/services/groups'; // Adjust path if needed
 import AddStudentForm from '@/components/forms/AddStudentForm'; // Adjust path
 import StudentGroupModal from '@/components/StudentGroupModal'; // Adjust path
-import { useSchoolProfile } from '@/hooks/useSchoolProfile';
-import { printPaymentReceipt } from '@/lib/printPaymentReceipt';
 
 export default function StudentsPage() {
-    const { profile: schoolProfile } = useSchoolProfile();
     const [students, setStudents] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -48,19 +38,6 @@ export default function StudentsPage() {
     // Group Modal State (Keeping as modal for now)
     const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
     const [selectedStudentForGroup, setSelectedStudentForGroup] = useState<any>(null);
-
-    // Payment History Modal State
-    const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
-    const [historyStudent, setHistoryStudent] = useState<any>(null);
-    const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-    const [showAddPaymentForm, setShowAddPaymentForm] = useState(false);
-    const [isAddingPayment, setIsAddingPayment] = useState(false);
-    const [newPayment, setNewPayment] = useState({
-        date: new Date().toISOString().slice(0, 10),
-        amount: '',
-        method: 'CASH' as 'CASH' | 'CHECK',
-        note: '',
-    });
 
     useEffect(() => {
         fetchStudents();
@@ -97,127 +74,6 @@ export default function StudentsPage() {
     const handleOpenGroupModal = (student: any) => {
         setSelectedStudentForGroup(student);
         setIsGroupModalOpen(true);
-    };
-
-    const handleOpenHistory = async (student: any) => {
-        setIsHistoryModalOpen(true);
-        setIsLoadingHistory(true);
-        try {
-            const full = await getStudentById(student.id);
-            setHistoryStudent(full);
-        } catch (error) {
-            console.error('Failed to fetch payment history:', error);
-            setHistoryStudent(student);
-        } finally {
-            setIsLoadingHistory(false);
-        }
-    };
-
-    const handleAddPayment = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!historyStudent) return;
-        const amount = parseFloat(newPayment.amount);
-        if (!amount || amount <= 0) return;
-
-        setIsAddingPayment(true);
-        try {
-            const payment = await createPayment({
-                studentId: historyStudent.id,
-                amount,
-                method: newPayment.method,
-                date: newPayment.date,
-                note: newPayment.note.trim() || undefined,
-            });
-            const full = await getStudentById(historyStudent.id);
-            setHistoryStudent(full);
-            setNewPayment({ date: new Date().toISOString().slice(0, 10), amount: '', method: 'CASH', note: '' });
-            setShowAddPaymentForm(false);
-            printPaymentReceipt(payment, historyStudent, schoolProfile);
-        } catch (error) {
-            console.error('Failed to add payment:', error);
-            alert("Échec de l'enregistrement du paiement");
-        } finally {
-            setIsAddingPayment(false);
-        }
-    };
-
-    const handleCloseHistory = () => {
-        setIsHistoryModalOpen(false);
-        setHistoryStudent(null);
-        setShowAddPaymentForm(false);
-        setNewPayment({ date: new Date().toISOString().slice(0, 10), amount: '', method: 'CASH', note: '' });
-    };
-
-    // Reconciliation payments carry an internal "[recu:TYPE:studentId]" tag used
-    // to match them up on the next save — strip it before showing to a human.
-    const formatPaymentNote = (note?: string) => {
-        if (!note) return '—';
-        return note.replace(/^\[recu:[^\]]*\]\s*/, '') || '—';
-    };
-
-    const sortedHistoryPayments = (historyStudent?.payments || [])
-        .slice()
-        .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-    const handleExportHistoryPdf = () => {
-        if (!historyStudent) return;
-        const printWindow = window.open('', '_blank', 'width=800,height=600');
-        if (!printWindow) return;
-
-        const rows = sortedHistoryPayments.map((p: any) => `
-            <tr>
-                <td>${historyStudent.name} ${historyStudent.surname}</td>
-                <td>${new Date(p.date).toLocaleDateString('fr-FR')}</td>
-                <td>${Number(p.amount).toFixed(2)} MAD</td>
-                <td>${p.method === 'CASH' ? 'Espèces' : p.method === 'CHECK' ? 'Chèque' : p.method}</td>
-                <td>${formatPaymentNote(p.note)}</td>
-            </tr>
-        `).join('');
-
-        const total = sortedHistoryPayments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
-
-        printWindow.document.write(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Historique des paiements - ${historyStudent.name} ${historyStudent.surname}</title>
-                <style>
-                    body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
-                    h1 { font-size: 18px; margin-bottom: 4px; }
-                    p.sub { color: #64748b; margin-top: 0; margin-bottom: 20px; }
-                    table { width: 100%; border-collapse: collapse; }
-                    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 13px; }
-                    th { background: #f1f5f9; }
-                    tfoot td { font-weight: bold; background: #f8fafc; }
-                </style>
-            </head>
-            <body>
-                <h1>Historique des paiements</h1>
-                <p class="sub">${historyStudent.name} ${historyStudent.surname}</p>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Nom</th>
-                            <th>Date</th>
-                            <th>Montant</th>
-                            <th>Mode</th>
-                            <th>Explication</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rows}</tbody>
-                    <tfoot>
-                        <tr>
-                            <td colspan="2">Total</td>
-                            <td colspan="3">${total.toFixed(2)} MAD</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </body>
-            </html>
-        `);
-        printWindow.document.close();
-        printWindow.focus();
-        setTimeout(() => printWindow.print(), 250);
     };
 
     const handleCloseAddView = () => {
@@ -485,13 +341,6 @@ export default function StudentsPage() {
                                             <td className="px-6 py-5 text-right">
                                                 <div className="flex justify-end gap-1.5 group-hover:translate-x-[-4px] transition-transform">
                                                     <button
-                                                        onClick={() => handleOpenHistory(student)}
-                                                        className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-xl transition-all"
-                                                        title="Historique des paiements"
-                                                    >
-                                                        <History size={18} />
-                                                    </button>
-                                                    <button
                                                         onClick={() => handleOpenGroupModal(student)}
                                                         className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl transition-all"
                                                         title="Assigner au groupe"
@@ -560,172 +409,6 @@ export default function StudentsPage() {
                     onClose={() => setIsGroupModalOpen(false)}
                     student={selectedStudentForGroup}
                 />
-            )}
-
-            {/* Payment History Modal */}
-            {isHistoryModalOpen && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col">
-                        <div className="p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
-                            <div>
-                                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                                    Historique des paiements
-                                </h2>
-                                {historyStudent && (
-                                    <p className="text-sm text-slate-500 mt-0.5">
-                                        {historyStudent.name} {historyStudent.surname}
-                                    </p>
-                                )}
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <button
-                                    onClick={() => setShowAddPaymentForm(v => !v)}
-                                    className="flex items-center gap-2 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg text-sm font-semibold transition-colors"
-                                >
-                                    <PlusCircle size={16} />
-                                    Ajouter un paiement
-                                </button>
-                                {sortedHistoryPayments.length > 0 && (
-                                    <button
-                                        onClick={handleExportHistoryPdf}
-                                        className="flex items-center gap-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg text-sm font-semibold transition-colors"
-                                    >
-                                        <FileText size={16} />
-                                        Exporter en PDF
-                                    </button>
-                                )}
-                                <button
-                                    onClick={handleCloseHistory}
-                                    className="text-slate-400 hover:text-slate-600 transition-colors"
-                                >
-                                    <X size={22} />
-                                </button>
-                            </div>
-                        </div>
-
-                        {showAddPaymentForm && (
-                            <form
-                                onSubmit={handleAddPayment}
-                                className="p-6 border-b border-slate-100 dark:border-slate-700 bg-emerald-50/50 dark:bg-emerald-900/10 grid grid-cols-2 sm:grid-cols-4 gap-3 items-end"
-                            >
-                                <div className="col-span-1">
-                                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Date</label>
-                                    <input
-                                        type="date"
-                                        required
-                                        value={newPayment.date}
-                                        onChange={(e) => setNewPayment(p => ({ ...p, date: e.target.value }))}
-                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
-                                    />
-                                </div>
-                                <div className="col-span-1">
-                                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Montant (MAD)</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        required
-                                        placeholder="0.00"
-                                        value={newPayment.amount}
-                                        onChange={(e) => setNewPayment(p => ({ ...p, amount: e.target.value }))}
-                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
-                                    />
-                                </div>
-                                <div className="col-span-1">
-                                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Mode</label>
-                                    <select
-                                        value={newPayment.method}
-                                        onChange={(e) => setNewPayment(p => ({ ...p, method: e.target.value as 'CASH' | 'CHECK' }))}
-                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
-                                    >
-                                        <option value="CASH">Espèces</option>
-                                        <option value="CHECK">Chèque</option>
-                                    </select>
-                                </div>
-                                <div className="col-span-1">
-                                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Explication</label>
-                                    <input
-                                        type="text"
-                                        placeholder="Ex: Paiement mensuel Mars"
-                                        value={newPayment.note}
-                                        onChange={(e) => setNewPayment(p => ({ ...p, note: e.target.value }))}
-                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
-                                    />
-                                </div>
-                                <div className="col-span-2 sm:col-span-4 flex justify-end">
-                                    <button
-                                        type="submit"
-                                        disabled={isAddingPayment}
-                                        className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold transition-colors disabled:opacity-50"
-                                    >
-                                        {isAddingPayment ? 'Enregistrement...' : 'Enregistrer le paiement'}
-                                    </button>
-                                </div>
-                            </form>
-                        )}
-
-                        <div className="flex-1 overflow-auto p-6">
-                            {isLoadingHistory ? (
-                                <div className="flex justify-center items-center gap-3 py-12 text-slate-500">
-                                    <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-                                    Chargement...
-                                </div>
-                            ) : sortedHistoryPayments.length === 0 ? (
-                                <div className="text-center py-12 text-slate-400">
-                                    <Wallet size={40} className="mx-auto mb-3 opacity-50" />
-                                    <p className="font-medium">Aucun paiement enregistré</p>
-                                </div>
-                            ) : (
-                                <table className="w-full text-left text-sm">
-                                    <thead className="bg-slate-50 dark:bg-slate-900/50 text-slate-500 font-bold text-xs uppercase tracking-wider">
-                                        <tr>
-                                            <th className="px-3 py-2 rounded-l-lg">Date</th>
-                                            <th className="px-3 py-2">Montant</th>
-                                            <th className="px-3 py-2">Mode</th>
-                                            <th className="px-3 py-2">Explication</th>
-                                            <th className="px-3 py-2 rounded-r-lg text-right">Reçu</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                                        {sortedHistoryPayments.map((payment: any) => (
-                                            <tr key={payment.id}>
-                                                <td className="px-3 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                                                    {new Date(payment.date).toLocaleDateString('fr-FR')}
-                                                </td>
-                                                <td className="px-3 py-3 font-bold text-slate-800 dark:text-white whitespace-nowrap">
-                                                    {Number(payment.amount).toFixed(2)} MAD
-                                                </td>
-                                                <td className="px-3 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                                                    {payment.method === 'CASH' ? 'Espèces' : payment.method === 'CHECK' ? 'Chèque' : payment.method}
-                                                </td>
-                                                <td className="px-3 py-3 text-slate-500 dark:text-slate-400">
-                                                    {formatPaymentNote(payment.note)}
-                                                </td>
-                                                <td className="px-3 py-3 text-right">
-                                                    <button
-                                                        onClick={() => printPaymentReceipt(payment, historyStudent, schoolProfile)}
-                                                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
-                                                        title="Imprimer le reçu"
-                                                    >
-                                                        <Printer size={16} />
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            )}
-                        </div>
-
-                        {sortedHistoryPayments.length > 0 && (
-                            <div className="p-6 border-t border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-900/40 rounded-b-2xl">
-                                <span className="font-semibold text-slate-600 dark:text-slate-300">Total payé</span>
-                                <span className="text-xl font-black text-emerald-600">
-                                    {sortedHistoryPayments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0).toFixed(2)} MAD
-                                </span>
-                            </div>
-                        )}
-                    </div>
-                </div>
             )}
         </div>
     );
