@@ -101,42 +101,11 @@ export default function SoutienDashboard() {
             </div>
 
             {/* Recent Activity Section */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                {/* Recent Inscriptions */}
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                    <div className="flex justify-between items-center mb-6">
-                        <h3 className="text-lg font-bold text-gray-800">Inscriptions Récentes</h3>
-                        <button className="text-blue-600 text-sm font-medium hover:underline">Voir tout</button>
-                    </div>
-                    <div className="space-y-4">
-                        {stats.recentInscriptions.length === 0 ? (
-                            <p className="text-gray-500 text-center py-4">Aucune inscription récente</p>
-                        ) : (
-                            stats.recentInscriptions.map((inscription: any) => (
-                                <div key={inscription.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors">
-                                    <div className="flex items-center gap-4">
-                                        <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold">
-                                            {inscription.student?.name?.charAt(0) || 'U'}
-                                        </div>
-                                        <div>
-                                            <p className="font-semibold text-gray-800">{inscription.student?.name}</p>
-                                            <p className="text-sm text-gray-500">{new Date(inscription.createdAt).toLocaleDateString()}</p>
-                                        </div>
-                                    </div>
-                                    <div className="text-right">
-                                        <p className="font-bold text-gray-800">{Number(inscription.amount).toFixed(2)} MAD</p>
-                                        <span className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded-full">Payé</span>
-                                    </div>
-                                </div>
-                            ))
-                        )}
-                    </div>
-                </div>
-
+            <div className="grid grid-cols-1 gap-8">
                 {/* Quick Actions or Charts Placeholder */}
                 <div className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-2xl shadow-lg p-6 text-white">
                     <h3 className="text-lg font-bold mb-4">Actions Rapides</h3>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                         <button
                             onClick={() => router.push('/admin/students/register')}
                             className="p-4 bg-white/10 rounded-xl hover:bg-white/20 transition-colors text-left group"
