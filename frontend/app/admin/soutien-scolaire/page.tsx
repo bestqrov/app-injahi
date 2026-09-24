@@ -92,7 +92,7 @@ export default function SoutienDashboard() {
                     trend={8}
                 />
                 <StatCard
-                    title="Total Profit"
+                    title="Revenu du mois"
                     value={`${Number(stats.totalRevenue).toFixed(2)} MAD`}
                     icon={DollarSign}
                     color="bg-green-500"
