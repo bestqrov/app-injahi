@@ -28,19 +28,43 @@ export const getAcademicMonths = (academicYear?: string): string[] => {
     return months;
 };
 
+// The Group.subject field is free text typed by whoever created the group
+// (e.g. "Mathématiques"), while Student.subjects keys come from the Pricing
+// catalog label used at inscription (e.g. "Maths" -> "maths"). Those don't
+// always match as strings, so for a group-driven lookup we don't trust the
+// group's own label blindly: if the student is enrolled in exactly one
+// subject, that's almost certainly the one this group is for, regardless of
+// how the group's free-text label was spelled.
+const resolveSubjectForStudent = (
+    student: any,
+    groupSubjectKey: string
+): { subjectKey: string; amountDue: number } | null => {
+    const subjects = (student.subjects || {}) as Record<string, number>;
+    if (subjects[groupSubjectKey] !== undefined) {
+        return { subjectKey: groupSubjectKey, amountDue: Number(subjects[groupSubjectKey]) || 0 };
+    }
+    const keys = Object.keys(subjects);
+    if (keys.length === 1) {
+        return { subjectKey: keys[0], amountDue: Number(subjects[keys[0]]) || 0 };
+    }
+    return null;
+};
+
 const resolveAmountDue = async (student: any, subjectKey: string, subjectLabel: string): Promise<number> => {
     const subjects = (student.subjects || {}) as Record<string, number>;
     if (subjects[subjectKey] !== undefined) return Number(subjects[subjectKey]) || 0;
 
     if (student.schoolLevel) {
-        const pricing = await prisma.pricing.findFirst({
-            where: {
-                category: 'SOUTIEN',
-                level: student.schoolLevel,
-                subject: subjectLabel,
-                active: true,
-            },
+        // Compare case/accent-insensitively (e.g. Student.schoolLevel "LYCEE"
+        // vs Pricing.level "Lycée") instead of relying on exact string equality.
+        const normalizedLevel = normalizeSubjectKey(student.schoolLevel);
+        const normalizedSubject = normalizeSubjectKey(subjectLabel);
+        const candidates = await prisma.pricing.findMany({
+            where: { category: 'SOUTIEN', active: true },
         });
+        const pricing = candidates.find(
+            (p) => normalizeSubjectKey(p.level) === normalizedLevel && normalizeSubjectKey(p.subject) === normalizedSubject
+        );
         if (pricing) return pricing.price;
     }
 
@@ -88,21 +112,25 @@ export const getGroupTuitionStatus = async (groupId: string, month: string): Pro
     if (!group.subject) throw new Error('Group has no subject configured');
 
     const subjectLabel = group.subject;
-    const subjectKey = normalizeSubjectKey(subjectLabel);
+    const groupSubjectKey = normalizeSubjectKey(subjectLabel);
 
+    // Each student may end up keyed under a different subjectKey than the
+    // group's own label (see resolveSubjectForStudent), so look up existing
+    // records per student rather than by a single shared key.
     const existingRows = await prisma.monthlyTuition.findMany({
         where: {
             month,
-            subjectKey,
             studentId: { in: group.students.map((s) => s.id) },
         },
     });
-    const existingByStudent = new Map(existingRows.map((r) => [r.studentId, r]));
 
     const rows: TuitionRow[] = [];
     for (const student of group.students) {
-        const amountDue = await resolveAmountDue(student, subjectKey, subjectLabel);
-        rows.push(toRow(student, subjectKey, subjectLabel, month, groupId, amountDue, existingByStudent.get(student.id)));
+        const resolved = resolveSubjectForStudent(student, groupSubjectKey);
+        const subjectKey = resolved?.subjectKey ?? groupSubjectKey;
+        const amountDue = resolved ? resolved.amountDue : await resolveAmountDue(student, groupSubjectKey, subjectLabel);
+        const existing = existingRows.find((r) => r.studentId === student.id && r.subjectKey === subjectKey);
+        rows.push(toRow(student, subjectKey, subjectLabel, month, groupId, amountDue, existing));
     }
     return rows;
 };

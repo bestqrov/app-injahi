@@ -139,7 +139,15 @@ export default function GroupTuitionTab() {
                                         {row.student.name} {row.student.surname}
                                     </td>
                                     <td className="border border-gray-200 p-3">{row.subjectLabel}</td>
-                                    <td className="border border-gray-200 p-3 text-right">{row.amountDue} DH</td>
+                                    <td className="border border-gray-200 p-3 text-right">
+                                        {row.amountDue > 0 ? (
+                                            `${row.amountDue} DH`
+                                        ) : (
+                                            <span className="text-red-600 text-xs font-medium" title="Aucun tarif trouvé pour cette matière/niveau — vérifiez les matières de l'élève ou les tarifs (Finance &gt; Prix)">
+                                                Prix non configuré
+                                            </span>
+                                        )}
+                                    </td>
                                     <td className="border border-gray-200 p-3 text-right">
                                         <input
                                             type="number"
