@@ -85,7 +85,9 @@ export const getPaymentById = async (id: string) => {
 //   - "Paiement pour inscription: SOUTIEN ..."   -> createInscription (inscriptions.service.ts)
 //   - "Paiement pour inscription: FORMATION ..." -> createInscription (inscriptions.service.ts)
 //   - "[recu:Soutien:...] ..." / "[recu:Formation:...] ..." -> reçu reconciliation (admin/finance/recu page)
-// Anything else (generic manual entries with no recognizable tag) is "OTHER".
+// Anything else (e.g. the generic "Ajouter un paiement" form, free text) is
+// "OTHER" from this function alone — getRevenueBreakdownForMonth below adds
+// a fallback for that case based on the student's own Inscription history.
 export type PaymentCategory = 'SOUTIEN' | 'FORMATION' | 'OTHER';
 
 export const classifyPaymentNote = (note: string | null | undefined): PaymentCategory => {
@@ -107,12 +109,52 @@ export const getRevenueBreakdownForMonth = async (): Promise<{ soutien: number; 
 
     const payments = await prisma.payment.findMany({
         where: { date: { gte: startOfMonth, lte: endOfMonth } },
-        select: { amount: true, note: true },
+        select: { studentId: true, amount: true, note: true },
     });
+
+    // Notes cover every payment made through a dedicated flow (mensualité,
+    // inscription, reçu). But a payment can also be recorded through the
+    // generic "Ajouter un paiement" form against an existing student with
+    // arbitrary/empty free text — that note won't match any known prefix.
+    // For those, fall back to the student's own Inscription history: if
+    // they've only ever been enrolled in one type (the overwhelmingly common
+    // case), attribute the payment there instead of dumping it in OTHER.
+    const unclassifiedStudentIds = Array.from(
+        new Set(
+            payments
+                .filter((p) => classifyPaymentNote(p.note) === 'OTHER')
+                .map((p) => p.studentId)
+        )
+    );
+    const inscriptionTypesByStudent = new Map<string, Set<string>>();
+    if (unclassifiedStudentIds.length > 0) {
+        const inscriptions = await prisma.inscription.findMany({
+            where: { studentId: { in: unclassifiedStudentIds } },
+            select: { studentId: true, type: true },
+        });
+        for (const ins of inscriptions) {
+            const set = inscriptionTypesByStudent.get(ins.studentId) ?? new Set<string>();
+            set.add(ins.type);
+            inscriptionTypesByStudent.set(ins.studentId, set);
+        }
+    }
+
+    const classifyWithFallback = (payment: { studentId: string; note: string | null }): PaymentCategory => {
+        const byNote = classifyPaymentNote(payment.note);
+        if (byNote !== 'OTHER') return byNote;
+
+        const types = inscriptionTypesByStudent.get(payment.studentId);
+        if (types && types.size === 1) {
+            const [onlyType] = types;
+            if (onlyType === 'SOUTIEN') return 'SOUTIEN';
+            if (onlyType === 'FORMATION') return 'FORMATION';
+        }
+        return 'OTHER';
+    };
 
     const breakdown = { soutien: 0, formation: 0, other: 0 };
     for (const payment of payments) {
-        const category = classifyPaymentNote(payment.note);
+        const category = classifyWithFallback(payment);
         if (category === 'SOUTIEN') breakdown.soutien += payment.amount;
         else if (category === 'FORMATION') breakdown.formation += payment.amount;
         else breakdown.other += payment.amount;
