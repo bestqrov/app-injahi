@@ -18,8 +18,7 @@ import {
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { getStudents, getStudentAnalytics } from '@/lib/services/students';
-import { formationsService } from '@/lib/services/formations';
+import { getStudents } from '@/lib/services/students';
 import { getPaymentAnalytics } from '@/lib/services/payments';
 import Calendar from '@/components/Calendar';
 import SoutienInscriptionForm from '@/components/forms/SoutienInscriptionForm';
@@ -34,6 +33,7 @@ export default function AdminDashboard() {
         totalEmployees: 0,
         soutienRevenueMonth: 0, // Actual Soutien revenue collected this month
         formationRevenueMonth: 0, // Actual Formation revenue collected this month
+        otherRevenueMonth: 0, // Actual unclassified/manual revenue collected this month
         totalReceivedMonth: 0, // Actual Cash In (all sources)
         expenses: 0, // Total Expenses
         netCash: 0, // Net de Mois
@@ -107,18 +107,19 @@ export default function AdminDashboard() {
 
             // --- 3. Financials ---
             try {
-                const [studentAnalytics, formationAnalytics, paymentAnalytics] = await Promise.all([
-                    getStudentAnalytics(),
-                    formationsService.getAnalytics(),
-                    getPaymentAnalytics()
-                ]);
+                const paymentAnalytics = await getPaymentAnalytics();
 
-                // Revenue actually collected this month, split by source
-                // (studentAnalytics.totalRevenue is real Soutien cash in —
-                // inscription fees + mensualité payments — not a theoretical
-                // sum of every student's configured price).
-                const soutienRevenueMonth = studentAnalytics.totalRevenue || 0;
-                const formationRevenueMonth = formationAnalytics.monthlyRevenue || 0;
+                // Revenue actually collected this month, split by source.
+                // Both figures come from the SAME classification
+                // (classifyPaymentNote in payments.service.ts, applied to
+                // every real Payment this month) that
+                // getStudentAnalytics().totalRevenue also uses — so this
+                // card and the Soutien Scolaire page's "Revenu du mois"
+                // never disagree, and "other" is a real classified bucket
+                // instead of a leftover subtraction.
+                const soutienRevenueMonth = (paymentAnalytics as any).soutienRevenueMonth || 0;
+                const formationRevenueMonth = (paymentAnalytics as any).formationRevenueMonth || 0;
+                const otherRevenueMonth = (paymentAnalytics as any).otherRevenueMonth || 0;
 
                 // Cash Flow
                 const totalReceived = paymentAnalytics.totalReceivedMonth || 0;
@@ -132,6 +133,7 @@ export default function AdminDashboard() {
                     totalEmployees,
                     soutienRevenueMonth,
                     formationRevenueMonth,
+                    otherRevenueMonth,
                     totalReceivedMonth: totalReceived,
                     expenses: totalExpenses,
                     netCash,
@@ -445,19 +447,10 @@ export default function AdminDashboard() {
                                 </span>
                                 <span>{stats.formationRevenueMonth.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD</span>
                             </div>
-                            {(() => {
-                                const otherPayments = stats.totalReceivedMonth - stats.soutienRevenueMonth - stats.formationRevenueMonth;
-                                return (
-                                    <div className="p-4 pl-8 flex items-center justify-between text-sm">
-                                        <span className={otherPayments < 0 ? 'text-orange-600 font-medium' : 'text-gray-500'}>
-                                            {otherPayments < 0 ? '⚠ Écart Soutien+Formations > Encaissements' : 'dont autres paiements (manuels)'}
-                                        </span>
-                                        <span className={otherPayments < 0 ? 'text-orange-600 font-medium' : 'text-gray-500'}>
-                                            {otherPayments.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD
-                                        </span>
-                                    </div>
-                                );
-                            })()}
+                            <div className="p-4 pl-8 flex items-center justify-between text-sm text-gray-500">
+                                <span>dont autres paiements (non classés)</span>
+                                <span>{stats.otherRevenueMonth.toLocaleString('fr-MA', { minimumFractionDigits: 2 })} MAD</span>
+                            </div>
                             <div className="p-4 flex items-center justify-between">
                                 <span className="text-sm font-semibold text-gray-700 flex items-center gap-2">
                                     <ArrowDownRight size={14} className="text-red-500" />
