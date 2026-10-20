@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Search, FileText, Printer, GraduationCap, MapPin, Phone, Mail } from 'lucide-react';
 import api from '@/lib/api';
+import { getAcademicMonths } from '@/lib/academicMonths';
 import { useSchoolProfile } from '@/hooks/useSchoolProfile';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
@@ -24,7 +25,26 @@ interface Student {
     subjects?: any;
     inscriptions: any[];
     payments: any[];
+    monthlyTuitions?: MonthlyTuitionRecord[];
 }
+
+interface MonthlyTuitionRecord {
+    subjectLabel: string;
+    month: string; // "YYYY-MM"
+    amountDue: number;
+    amountPaid: number;
+    status: 'PENDING' | 'PARTIAL' | 'PAID';
+    paymentDate?: string | null;
+    method?: string | null;
+}
+
+interface MonthPaymentInfo {
+    date: string;
+    method: string;
+    note?: string;
+}
+
+const METHOD_LABELS: Record<string, string> = { Cash: 'Espèces' };
 
 // Same normalization used when subjects are saved on the student during
 // registration (see SoutienInscriptionForm) - matching on this key instead of
@@ -112,21 +132,48 @@ export default function DocumentsPage() {
         return Boolean(student.subjects[normalizeSubjectKey(subjectName)]);
     };
 
-    const getPaymentForMonth = (monthName: string) => {
+    const MONTH_NUMBERS: { [key: string]: number } = {
+        'Septembre': 8, 'Octobre': 9, 'Novembre': 10, 'Décembre': 11,
+        'Janvier': 0, 'Février': 1, 'Mars': 2, 'Avril': 3, 'Mai': 4, 'Juin': 5
+    };
+
+    // Soutien: fill the row from the mensualités recorded for that month of
+    // the current academic year, whatever day they were actually paid.
+    const getTuitionForMonth = (monthName: string): MonthPaymentInfo | null => {
+        if (!selectedStudent?.monthlyTuitions) return null;
+        const targetMonth = MONTH_NUMBERS[monthName];
+        if (targetMonth === undefined) return null;
+        const yearMonth = getAcademicMonths().find((m) => Number(m.split('-')[1]) === targetMonth + 1);
+        const records = selectedStudent.monthlyTuitions.filter((t) => t.month === yearMonth && t.amountPaid > 0);
+        if (records.length === 0) return null;
+
+        const latestDate = records
+            .map((t) => t.paymentDate)
+            .filter((d): d is string => !!d)
+            .sort()
+            .pop();
+        const methods = Array.from(new Set(records.map((t) => METHOD_LABELS[t.method || ''] || t.method || 'Espèces')));
+        const note = records
+            .map((t) =>
+                t.status === 'PAID'
+                    ? `${t.subjectLabel}: ${t.amountPaid} DH`
+                    : `${t.subjectLabel}: ${t.amountPaid}/${t.amountDue} DH (partiel)`
+            )
+            .join(' • ');
+        return { date: latestDate || records[0].paymentDate || '', method: methods.join(' / '), note };
+    };
+
+    const getPaymentForMonth = (monthName: string): MonthPaymentInfo | null => {
+        if (activeFilter === 'SOUTIEN') return getTuitionForMonth(monthName);
         if (!selectedStudent || !selectedStudent.payments) return null;
 
-        const monthMap: { [key: string]: number } = {
-            'Septembre': 8, 'Octobre': 9, 'Novembre': 10, 'Décembre': 11,
-            'Janvier': 0, 'Février': 1, 'Mars': 2, 'Avril': 3, 'Mai': 4, 'Juin': 5
-        };
-
-        const targetMonth = monthMap[monthName];
+        const targetMonth = MONTH_NUMBERS[monthName];
         if (targetMonth === undefined) return null;
 
         return selectedStudent.payments.find(p => {
             const paymentDate = new Date(p.date);
             return paymentDate.getMonth() === targetMonth;
-        });
+        }) || null;
     };
 
     const getStudentSubjects = (student: Student) => {
@@ -568,7 +615,7 @@ export default function DocumentsPage() {
                                                         <td className="border border-black p-2 font-semibold">{month}</td>
                                                         <td className="border border-black p-2 text-center">
                                                             {payment ? (
-                                                                <span className="font-medium">{new Date(payment.date).toLocaleDateString('fr-FR')}</span>
+                                                                <span className="font-medium">{payment.date ? new Date(payment.date).toLocaleDateString('fr-FR') : ''}</span>
                                                             ) : (
                                                                 <div className="border-b border-dotted border-black h-6 mt-2"></div>
                                                             )}

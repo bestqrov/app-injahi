@@ -12,6 +12,12 @@ export const getStudentsForDocuments = async () => {
                 orderBy: {
                     date: 'desc'
                 }
+            },
+            // Mensualités, so the Fiche de Suivi can fill each month from what
+            // was actually paid for it (not from the date money came in).
+            monthlyTuitions: {
+                where: { amountPaid: { gt: 0 } },
+                orderBy: [{ month: 'asc' }, { subjectLabel: 'asc' }]
             }
         },
         orderBy: {
@@ -35,6 +41,12 @@ export const getStudentDocument = async (studentId: string) => {
                 orderBy: {
                     date: 'desc'
                 }
+            },
+            // Mensualités, so the Fiche de Suivi can fill each month from what
+            // was actually paid for it (not from the date money came in).
+            monthlyTuitions: {
+                where: { amountPaid: { gt: 0 } },
+                orderBy: [{ month: 'asc' }, { subjectLabel: 'asc' }]
             }
         }
     });
