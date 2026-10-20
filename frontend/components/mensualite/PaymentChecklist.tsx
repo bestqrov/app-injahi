@@ -23,6 +23,8 @@ interface SubjectSummary {
     overdue: TuitionRow[];
 }
 
+const cellKey = (subjectKey: string, month: string) => `${subjectKey}::${month}`;
+
 const remainingOf = (row: TuitionRow) => row.amountDue - row.amountPaid;
 
 const currentYearMonth = () => {
@@ -37,9 +39,9 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
     const [rows, setRows] = useState<TuitionRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    // Per subject: how many consecutive unpaid months to pay, and an optional custom amount.
-    const [monthCounts, setMonthCounts] = useState<Record<string, number>>({});
-    const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
+    // Checked subject/month cells to pay, and an optional custom amount (partial payment).
+    const [checked, setChecked] = useState<Set<string>>(new Set());
+    const [customAmount, setCustomAmount] = useState('');
     const [method, setMethod] = useState('Cash');
     const [loadError, setLoadError] = useState('');
     const [formError, setFormError] = useState('');
@@ -76,8 +78,8 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
 
     useEffect(() => {
         setRows([]);
-        setMonthCounts({});
-        setCustomAmounts({});
+        setChecked(new Set());
+        setCustomAmount('');
         setFormError('');
         setLoadError('');
         setLastReceipt(null);
@@ -109,67 +111,64 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
 
     const overdueSubjects = subjects.filter((s) => s.overdue.length > 0);
 
-    const selectedRowsOf = (subject: SubjectSummary) => subject.unpaid.slice(0, monthCounts[subject.subjectKey] || 0);
-    const defaultAmountOf = (subject: SubjectSummary) =>
-        selectedRowsOf(subject).reduce((sum, row) => sum + remainingOf(row), 0);
-    const amountOf = (subject: SubjectSummary) => {
-        const custom = customAmounts[subject.subjectKey];
-        return custom !== undefined && custom !== '' ? Number(custom) : defaultAmountOf(subject);
-    };
+    const checkedRows = useMemo(
+        () =>
+            subjects
+                .flatMap((s) => s.unpaid)
+                .filter((row) => checked.has(cellKey(row.subjectKey, row.month)))
+                .sort((a, b) => a.month.localeCompare(b.month)),
+        [subjects, checked]
+    );
+    const totalDue = checkedRows.reduce((sum, row) => sum + remainingOf(row), 0);
+    const amountToPay = customAmount !== '' ? Number(customAmount) : totalDue;
 
-    const setCount = (subjectKey: string, count: number) => {
-        setMonthCounts((prev) => ({ ...prev, [subjectKey]: count }));
-        setCustomAmounts((prev) => {
-            const next = { ...prev };
-            delete next[subjectKey];
+    const toggleChecked = (row: TuitionRow) => {
+        const key = cellKey(row.subjectKey, row.month);
+        setChecked((prev) => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
             return next;
         });
+        setCustomAmount('');
     };
 
     const payOverdueMonths = () => {
-        overdueSubjects.forEach((s) => setCount(s.subjectKey, s.overdue.length));
+        setChecked(new Set(overdueSubjects.flatMap((s) => s.overdue.map((r) => cellKey(r.subjectKey, r.month)))));
+        setCustomAmount('');
         setShowOverdueDialog(false);
     };
-
-    const grandTotal = subjects.reduce((sum, s) => sum + (amountOf(s) || 0), 0);
 
     const handleSubmit = async () => {
         setFormError('');
         setLastReceipt(null);
 
-        // Spread each subject's amount over its selected months in order; the
-        // last month may end up partially paid if a smaller amount was typed.
-        const items: { row: TuitionRow; newAmountPaid: number }[] = [];
-        for (const subject of subjects) {
-            const selectedRows = selectedRowsOf(subject);
-            if (selectedRows.length === 0) continue;
-            const amount = amountOf(subject);
-            const maxAmount = defaultAmountOf(subject);
-            if (isNaN(amount) || amount <= 0) {
-                setFormError(`Montant invalide pour ${subject.subjectLabel}`);
-                return;
-            }
-            if (amount > maxAmount) {
-                setFormError(`Le montant pour ${subject.subjectLabel} dépasse le total dû (${maxAmount} DH)`);
-                return;
-            }
-            let left = amount;
-            for (const row of selectedRows) {
-                if (left <= 0) break;
-                const portion = Math.min(left, remainingOf(row));
-                items.push({ row, newAmountPaid: row.amountPaid + portion });
-                left -= portion;
-            }
+        if (checkedRows.length === 0) {
+            setFormError('Cochez au moins un mois à payer');
+            return;
+        }
+        if (isNaN(amountToPay) || amountToPay <= 0) {
+            setFormError('Montant invalide');
+            return;
+        }
+        if (amountToPay > totalDue) {
+            setFormError(`Le montant dépasse le total à payer (${totalDue} DH)`);
+            return;
         }
 
-        if (items.length === 0) {
-            setFormError('Choisissez au moins un mois à payer');
-            return;
+        // Spread the amount over the checked months, oldest first; the last
+        // one may end up partially paid if a smaller amount was typed.
+        const items: { row: TuitionRow; newAmountPaid: number }[] = [];
+        let left = amountToPay;
+        for (const row of checkedRows) {
+            if (left <= 0) break;
+            const portion = Math.min(left, remainingOf(row));
+            items.push({ row, newAmountPaid: row.amountPaid + portion });
+            left -= portion;
         }
 
         setSubmitting(true);
         const receiptItems: { description: string; amount: number }[] = [];
-        const succeededSubjects = new Set<string>();
         let total = 0;
         let failure: { row: TuitionRow; message: string } | null = null;
 
@@ -187,7 +186,6 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
                 const delta = newAmountPaid - row.amountPaid;
                 receiptItems.push({ description: `${row.subjectLabel} - ${formatMonth(row.month)}`, amount: delta });
                 total += delta;
-                succeededSubjects.add(row.subjectKey);
             } catch (err: any) {
                 failure = { row, message: err.response?.data?.message || "Échec de l'enregistrement" };
                 break;
@@ -197,8 +195,8 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
         // Reset the selection and refresh from the server so the summary reflects
         // reality even on a partial failure.
         if (receiptItems.length > 0) {
-            setMonthCounts({});
-            setCustomAmounts({});
+            setChecked(new Set());
+            setCustomAmount('');
             loadGrid(true);
         }
 
@@ -278,8 +276,6 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
 
             <div className="space-y-3">
                 {subjects.map((subject) => {
-                    const count = monthCounts[subject.subjectKey] || 0;
-                    const selectedRows = selectedRowsOf(subject);
                     const nextRow = subject.unpaid[0];
                     return (
                         <div key={subject.subjectKey} className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
@@ -302,49 +298,72 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
                                 <div className="bg-blue-50 rounded-lg px-3 py-2">
                                     <p className="text-xs text-gray-500">Mois à payer</p>
                                     <p className="font-semibold text-blue-700">
-                                        {nextRow ? `${formatMonth(nextRow.month)} — ${remainingOf(nextRow)} DH` : 'Tout est payé ✓'}
+                                        {nextRow ? formatMonth(nextRow.month) : 'Tout est payé ✓'}
                                     </p>
                                 </div>
                             </div>
 
-                            {nextRow && (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <select
-                                        value={count}
-                                        onChange={(e) => setCount(subject.subjectKey, Number(e.target.value))}
-                                        className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm"
-                                    >
-                                        <option value={0}>Ne pas payer</option>
-                                        {subject.unpaid.map((row, i) => (
-                                            <option key={row.month} value={i + 1}>
-                                                {i === 0
-                                                    ? `1 mois (${formatMonth(row.month)})`
-                                                    : `${i + 1} mois (${formatMonthShort(subject.unpaid[0].month)} → ${formatMonth(row.month)})`}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <input
-                                        type="number"
-                                        value={count > 0 ? (customAmounts[subject.subjectKey] ?? String(defaultAmountOf(subject))) : ''}
-                                        onChange={(e) =>
-                                            setCustomAmounts((prev) => ({ ...prev, [subject.subjectKey]: e.target.value }))
-                                        }
-                                        disabled={count === 0}
-                                        placeholder="Montant (DH)"
-                                        className="px-3 py-2 border-2 border-gray-200 rounded-lg text-sm disabled:bg-gray-50"
-                                    />
+                            {subject.unpaid.length > 0 && (
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    {subject.unpaid.map((row) => {
+                                        const key = cellKey(row.subjectKey, row.month);
+                                        const isChecked = checked.has(key);
+                                        const isOverdue = subject.overdue.includes(row);
+                                        return (
+                                            <label
+                                                key={key}
+                                                className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 text-sm cursor-pointer ${
+                                                    isChecked
+                                                        ? 'border-blue-500 bg-blue-50'
+                                                        : isOverdue
+                                                        ? 'border-orange-200 bg-orange-50'
+                                                        : 'border-gray-200 hover:bg-gray-50'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() => toggleChecked(row)}
+                                                    className="w-4 h-4"
+                                                />
+                                                <span className="flex-1">
+                                                    {formatMonthShort(row.month)}
+                                                    <span className="block text-xs text-gray-500">{remainingOf(row)} DH</span>
+                                                </span>
+                                            </label>
+                                        );
+                                    })}
                                 </div>
-                            )}
-
-                            {selectedRows.length > 0 && amountOf(subject) < defaultAmountOf(subject) && (
-                                <p className="text-xs text-gray-500">
-                                    Paiement partiel : le montant sera appliqué aux mois dans l'ordre.
-                                </p>
                             )}
                         </div>
                     );
                 })}
             </div>
+
+            {checkedRows.length > 0 && (
+                <div className="rounded-lg border-2 border-blue-200 bg-blue-50 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                        <span className="text-sm text-gray-700">
+                            Montant total à payer ({checkedRows.length} mois)
+                        </span>
+                        <span className="text-xl font-bold text-blue-700">{totalDue} DH</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <label className="text-sm text-gray-600 whitespace-nowrap">Montant reçu</label>
+                        <input
+                            type="number"
+                            value={customAmount !== '' ? customAmount : String(totalDue)}
+                            onChange={(e) => setCustomAmount(e.target.value)}
+                            className="flex-1 px-3 py-2 border-2 border-gray-200 rounded-lg text-sm bg-white"
+                        />
+                    </div>
+                    {amountToPay < totalDue && (
+                        <p className="text-xs text-gray-500">
+                            Paiement partiel : le montant sera appliqué aux mois cochés, du plus ancien au plus récent.
+                        </p>
+                    )}
+                </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-3">
                 <select
@@ -358,10 +377,10 @@ export default function PaymentChecklist({ studentId, studentName }: Props) {
                 </select>
                 <button
                     onClick={handleSubmit}
-                    disabled={submitting || grandTotal <= 0}
+                    disabled={submitting || checkedRows.length === 0}
                     className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium disabled:opacity-50"
                 >
-                    {submitting ? 'Enregistrement...' : `Enregistrer${grandTotal > 0 ? ` (${grandTotal} DH)` : ''}`}
+                    {submitting ? 'Enregistrement...' : 'Enregistrer'}
                 </button>
                 <button
                     onClick={() => lastReceipt && setPendingPrint(lastReceipt)}
