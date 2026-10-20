@@ -44,6 +44,17 @@ interface MonthPaymentInfo {
     note?: string;
 }
 
+// markTuitionPayment records every mensualité as a Payment whose note starts
+// with this prefix; everything else is inscription/other money.
+const isMensualitePayment = (p: any) => typeof p.note === 'string' && p.note.startsWith('Mensualité ');
+
+const getPaymentTotals = (student: Student) => {
+    const payments = student.payments || [];
+    const mensualites = payments.filter(isMensualitePayment).reduce((sum, p) => sum + p.amount, 0);
+    const total = payments.reduce((sum, p) => sum + p.amount, 0);
+    return { inscription: total - mensualites, mensualites, total };
+};
+
 const METHOD_LABELS: Record<string, string> = { Cash: 'Espèces' };
 
 // Same normalization used when subjects are saved on the student during
@@ -504,7 +515,7 @@ export default function DocumentsPage() {
                                                             {selectedStudent.inscriptions[0].amount}
                                                         </td>
                                                         <td className="border border-gray-400 p-2 text-center">
-                                                            {selectedStudent.payments.reduce((sum, p) => sum + p.amount, 0)}
+                                                            {getPaymentTotals(selectedStudent).inscription}
                                                         </td>
                                                     </tr>
                                                 </tbody>
@@ -573,7 +584,7 @@ export default function DocumentsPage() {
                                                         : '....................'}
                                                 </td>
                                                 <td className="border border-black p-4 text-center h-24 align-middle">
-                                                    {selectedStudent.payments.reduce((sum, p) => sum + p.amount, 0) || '....................'}
+                                                    {getPaymentTotals(selectedStudent).inscription || '....................'}
                                                 </td>
                                                 <td className="border border-black p-4 h-24 align-bottom">
                                                     {activeFilter === 'FORMATION' ? (
@@ -647,6 +658,25 @@ export default function DocumentsPage() {
                                                     </tr>
                                                 );
                                             })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {/* Everything paid so far */}
+                                <div className="mt-6">
+                                    <table className="w-full border-collapse border border-black text-sm">
+                                        <tbody>
+                                            <tr>
+                                                <td className="border border-black p-2 font-semibold">Total inscription</td>
+                                                <td className="border border-black p-2 text-right w-40">{getPaymentTotals(selectedStudent).inscription} DH</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="border border-black p-2 font-semibold">Total mensualités</td>
+                                                <td className="border border-black p-2 text-right w-40">{getPaymentTotals(selectedStudent).mensualites} DH</td>
+                                            </tr>
+                                            <tr className="bg-gray-100 print:bg-transparent">
+                                                <td className="border border-black p-2 font-bold uppercase">Total payé</td>
+                                                <td className="border border-black p-2 text-right w-40 font-bold text-base">{getPaymentTotals(selectedStudent).total} DH</td>
+                                            </tr>
                                         </tbody>
                                     </table>
                                 </div>
