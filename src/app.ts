@@ -80,7 +80,8 @@ app.use('/tuitions', tuitionsRoutes);
 // ================= FRONTEND STATIC =================
 // path ديال build ديال frontend (Vite)
 const frontendPath = path.join(__dirname, '..', 'frontend', 'dist');
-app.use(express.static(frontendPath));
+// extensions: serve /admin/x from x.html (Next static export) instead of falling back to index.html
+app.use(express.static(frontendPath, { extensions: ['html'] }));
 
 // أي route ماشي API → frontend
 app.get('*', (_req, res) => {
